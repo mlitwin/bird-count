@@ -179,4 +179,29 @@ struct CloudMergeTests {
         #expect(json["updatedAt"] as? Int64 == 1_782_914_790_000)
         #expect(json["begin"] is String) // other dates stay ISO8601
     }
+
+    /// Merged new records are announced so the species lists can pulse them;
+    /// an LWW update (location backfill) and a duplicate are not.
+    @Test
+    func mergeAnnouncesOnlyNewRecords() {
+        let store = ObservationStore(testing: true)
+        var announced: [[ObservationRecordDTO]] = []
+        let token = NotificationCenter.default.addObserver(
+            forName: ObservationStore.didMergeNewRecordsNotification, object: store, queue: nil
+        ) { note in
+            announced.append(note.userInfo?[ObservationStore.mergedRecordsUserInfoKey] as? [ObservationRecordDTO] ?? [])
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let id = UUID()
+        let base = Date(timeIntervalSince1970: 1_782_900_000)
+        store.mergeDTOs([dto(id, updatedAt: base), dto(taxonId: "norcar")], markDirty: false)
+        #expect(announced.count == 1)
+        #expect(Set(announced.first?.map(\.taxonId) ?? []) == ["amecro", "norcar"])
+
+        let location = ObservationLocation(latitude: 38.4, longitude: -122.7, horizontalAccuracy: 5)
+        store.mergeDTOs([dto(id, updatedAt: base.addingTimeInterval(60), location: location)], markDirty: false)
+        store.mergeDTOs([dto(id, updatedAt: base)], markDirty: false)
+        #expect(announced.count == 1)
+    }
 }

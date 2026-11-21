@@ -67,6 +67,12 @@ struct SummaryView: View {
                 )
             }
             .environment(pulseState)
+            .pulsesMergedRecords(
+                from: observations,
+                in: dateRangeStore.dateRange,
+                shownTaxonIds: { Set(taxonomicSpecies.map(\.id)) },
+                into: pulseState
+            )
         }
     }
 

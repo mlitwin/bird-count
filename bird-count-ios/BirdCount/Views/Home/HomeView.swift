@@ -160,6 +160,12 @@ struct HomeView: View {
                 if let id = settings.selectedChecklistId { taxonomy.loadChecklist(id: id) }
             }
             .environment(pulseState)
+            .pulsesMergedRecords(
+                from: observations,
+                in: dateRangeStore.dateRange,
+                shownTaxonIds: { Set(filtered.map(\.id)) },
+                into: pulseState
+            )
             .navigationDestination(item: $speciesLogTaxon) { taxon in
                 VStack(spacing: 0) {
                     HeaderSpacingView()

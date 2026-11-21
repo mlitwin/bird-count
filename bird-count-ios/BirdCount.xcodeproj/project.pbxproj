@@ -33,6 +33,7 @@
 		2A88C0C67223A4C44B9A31F9 /* ObservationJSONImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB12E82781CB9796FB9325C9 /* ObservationJSONImportService.swift */; };
 		2F254EB92FDCE66308F3191B /* ObservationRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB13F58DAFB4B97D611643BD /* ObservationRecord.swift */; };
 		3129079F2309F20DB90CB40F /* PayloadV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65AC4B6E1A3FAEA5DB80436 /* PayloadV1.swift */; };
+		33589ADDF03AB7CC52C1CD1C /* PulseAnimationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6EE5A02ACD38FA84A9755A8 /* PulseAnimationStateTests.swift */; };
 		33EC4B86185B65C19EFE13CC /* DebugTestHook.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA16C1991B253151E78B176E /* DebugTestHook.swift */; };
 		34B99CC261BFEB041014BE8C /* ObserverAttribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF950B624CB607CBE3D9EEE /* ObserverAttribution.swift */; };
 		368ABDC28BEE74FCF03AB008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1C2576ACDD95729987584994 /* Assets.xcassets */; };
@@ -303,6 +304,7 @@
 		D126F22854D45BBBEFC25C7F /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
 		D13E17FBFFCB94E03FB1A7C0 /* LocationDetailsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationDetailsSection.swift; sourceTree = "<group>"; };
 		D33D33A059C7E1BBC989BE48 /* ImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSheet.swift; sourceTree = "<group>"; };
+		D6EE5A02ACD38FA84A9755A8 /* PulseAnimationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseAnimationStateTests.swift; sourceTree = "<group>"; };
 		D7D70D18D2EE1B8F7FD18DEC /* CloudConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudConfig.swift; sourceTree = "<group>"; };
 		DAD10E79283C9BAD3837E4D5 /* DiagnosticsLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsLog.swift; sourceTree = "<group>"; };
 		DADA4B0CCFCE53D3C7F061C8 /* DateRange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateRange.swift; sourceTree = "<group>"; };
@@ -663,6 +665,7 @@
 				0FAB184DAE5C28F995C062DD /* ObservationSyncTests.swift */,
 				2B48FAF6DF04D018B8759A7C /* PairingViewModelTests.swift */,
 				759E1BDA195DE29EB09EB52A /* PeerAutoSyncServiceTests.swift */,
+				D6EE5A02ACD38FA84A9755A8 /* PulseAnimationStateTests.swift */,
 				C578A45541EF125457E6EADC /* SyncViewModelTests.swift */,
 			);
 			path = Tests;
@@ -1034,6 +1037,7 @@
 				D0E822208F5FD0C78C08D446 /* ObservationSyncTests.swift in Sources */,
 				9E132AFAD0B5714C384519EF /* PairingViewModelTests.swift in Sources */,
 				5EFFF1AF8C2D4A7BF0B06A79 /* PeerAutoSyncServiceTests.swift in Sources */,
+				33589ADDF03AB7CC52C1CD1C /* PulseAnimationStateTests.swift in Sources */,
 				4004CD9239509E815B15095D /* SyncViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

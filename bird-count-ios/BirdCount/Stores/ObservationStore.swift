@@ -416,6 +416,15 @@ import Observation
     public static let didChangeRecordsNotification = Notification.Name("ObservationStoreDidChangeRecords")
     public static let changedIdsUserInfoKey = "changedIds"
 
+    /// Posted by mergeDTOs (cloud pull, P2P, file import) when it adds new
+    /// records, with those records' DTOs in userInfo under
+    /// `mergedRecordsUserInfoKey`. The species lists listen to pulse the
+    /// affected rows. Only *new* records are reported: an LWW update replaces
+    /// an existing record's data, which under the ledger invariants is only
+    /// the location backfill and never changes a count.
+    public static let didMergeNewRecordsNotification = Notification.Name("ObservationStoreDidMergeNewRecords")
+    public static let mergedRecordsUserInfoKey = "mergedRecords"
+
     public func markDirty(_ id: UUID) {
         dirtyIds.insert(id)
         persistCloudState()
@@ -547,6 +556,7 @@ import Observation
         var working = observations
         var newDirty: Set<UUID> = []
         var touchedTaxa: [String] = []
+        var importedDTOs: [ObservationRecordDTO] = []
 
         var pathById: [UUID: [Int]] = [:]
         var updatedAtById: [UUID: Date] = [:]
@@ -586,6 +596,7 @@ import Observation
                     changedIds.append(dto.id)
                     newDirty.insert(dto.id)
                     touchedTaxa.append(dto.taxonId)
+                    importedDTOs.append(dto)
                     madeProgress = true
                 } else if let parentId = dto.parentId, let parentPath = pathById[parentId] {
                     var childPath = parentPath
@@ -599,6 +610,7 @@ import Observation
                     changedIds.append(dto.id)
                     newDirty.insert(dto.id)
                     touchedTaxa.append(dto.taxonId)
+                    importedDTOs.append(dto)
                     madeProgress = true
                 } else {
                     held.append(dto)
@@ -629,6 +641,13 @@ import Observation
                 name: Self.didChangeRecordsNotification,
                 object: self,
                 userInfo: [Self.changedIdsUserInfoKey: changedIds]
+            )
+        }
+        if !importedDTOs.isEmpty {
+            NotificationCenter.default.post(
+                name: Self.didMergeNewRecordsNotification,
+                object: self,
+                userInfo: [Self.mergedRecordsUserInfoKey: importedDTOs]
             )
         }
         return stats

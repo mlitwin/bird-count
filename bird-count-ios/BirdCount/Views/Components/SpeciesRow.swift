@@ -18,19 +18,67 @@ import Observation
     static let fadeOutDuration: Double = 1.7
     static let totalDuration: Double = fadeInDuration + holdDuration + fadeOutDuration
 
-    private(set) var recentlyUpdatedSpeciesId: String? = nil
-    private(set) var showPulseAnimation: Bool = false
-    private var clearTask: Task<Void, Never>? = nil
+    /// Start time of each active pulse, keyed by species id. Rows read this
+    /// as *state*, not as an edge: a row created after the trigger (the list's
+    /// `.id` teardown on filter clear, or a LazyVStack row materialized late)
+    /// still sees its pulse and runs the remainder of it. The start time also
+    /// changes on every trigger, so re-adding a species that is still pulsing
+    /// restarts its pulse. Several species can pulse at once (sync merges).
+    private(set) var pulseStarts: [String: Date] = [:]
 
     @MainActor func trigger(speciesId: String) {
-        clearTask?.cancel()
-        recentlyUpdatedSpeciesId = speciesId
-        showPulseAnimation = true
-        clearTask = Task { @MainActor in
+        trigger(speciesIds: [speciesId])
+    }
+
+    @MainActor func trigger(speciesIds: some Collection<String>) {
+        guard !speciesIds.isEmpty else { return }
+        let start = Date()
+        let ids = Set(speciesIds)
+        // One assignment: each mutation of an observed property notifies
+        // every row.
+        var updated = pulseStarts
+        for id in ids { updated[id] = start }
+        pulseStarts = updated
+        Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.totalDuration))
-            guard !Task.isCancelled else { return }
-            showPulseAnimation = false
-            recentlyUpdatedSpeciesId = nil
+            guard let self else { return }
+            // Only expire entries from this trigger; a later re-trigger of the
+            // same species has a newer start and keeps pulsing.
+            let remaining = pulseStarts.filter { !(ids.contains($0.key) && $0.value == start) }
+            if remaining.count != pulseStarts.count { pulseStarts = remaining }
+        }
+    }
+}
+
+extension View {
+    /// Pulse the rows of species that gained records from a merge (cloud
+    /// pull, P2P, import) within `dateRange`. Unlike a local add, this
+    /// doesn't clear the filter or scroll — a background sync shouldn't move
+    /// the list under the user.
+    ///
+    /// `shownTaxonIds` is read when the merge arrives (after the store has
+    /// applied it), and only those species pulse. Rows pick up a pulse that
+    /// started before they appeared (needed for a local add's filter clear),
+    /// so a hidden species marked here would pulse if its row showed up
+    /// moments later, e.g. on clearing the filter, for a change the user
+    /// never saw.
+    func pulsesMergedRecords(
+        from store: ObservationStore,
+        in dateRange: DateRange,
+        shownTaxonIds: @escaping () -> Set<String>,
+        into pulseState: PulseAnimationState
+    ) -> some View {
+        onReceive(
+            NotificationCenter.default
+                .publisher(for: ObservationStore.didMergeNewRecordsNotification, object: store)
+                .receive(on: DispatchQueue.main)
+        ) { note in
+            guard let records = note.userInfo?[ObservationStore.mergedRecordsUserInfoKey] as? [ObservationRecordDTO] else { return }
+            let inRange = Set(records.filter { $0.end >= dateRange.begin && $0.begin <= dateRange.end }.map(\.taxonId))
+            guard !inRange.isEmpty else { return }
+            let taxonIds = inRange.intersection(shownTaxonIds())
+            DiagnosticsLog.log(.animation, "merge pulse: \(taxonIds.count) of \(inRange.count) in-range taxa shown, from \(records.count) records")
+            pulseState.trigger(speciesIds: taxonIds)
         }
     }
 }
@@ -69,6 +117,9 @@ struct SpeciesRow: View {
     /// contentSize then animates and the bottom anchor creeps (see
     /// docs/live-sim-bug-findings.md #1).
     @State private var pulseAnimation: Animation? = nil
+    /// Schedules this row's fade-out; cancelled when a new pulse starts so a
+    /// stale fade-out can't cut the new one short.
+    @State private var pulseTask: Task<Void, Never>? = nil
 
     @State private var rightSwipeOffset: CGFloat = 0
     @State private var leftDragOffset: CGFloat = 0
@@ -77,8 +128,8 @@ struct SpeciesRow: View {
     private let rightSwipeThreshold: CGFloat = 72
     private var leftRevealWidth: CGFloat { onUndo != nil ? 160 : 80 }
 
-    private var shouldPulse: Bool {
-        pulseState.recentlyUpdatedSpeciesId == taxon.id && pulseState.showPulseAnimation
+    private var pulseStart: Date? {
+        pulseState.pulseStarts[taxon.id]
     }
 
     var body: some View {
@@ -219,23 +270,37 @@ struct SpeciesRow: View {
                     }
                 }
             }
-            .onChange(of: shouldPulse) { _, newValue in
-                DiagnosticsLog.log(.animation, "[\(taxon.id)] shouldPulse -> \(newValue)")
-                if newValue {
-                    pulseAnimation = .easeIn(duration: PulseAnimationState.fadeInDuration)
-                    isPulsing = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + PulseAnimationState.fadeInDuration + PulseAnimationState.holdDuration) {
-                        DiagnosticsLog.log(.animation, "[\(taxon.id)] pulse fade-out begin")
-                        pulseAnimation = .easeOut(duration: PulseAnimationState.fadeOutDuration)
-                        isPulsing = false
-                    }
-                } else {
-                    pulseAnimation = nil
-                    isPulsing = false
-                }
+            // `initial: true` so a row created mid-pulse (rebuilt or lazily
+            // materialized) picks it up instead of waiting for a change.
+            .onChange(of: pulseStart, initial: true) { _, newValue in
+                runPulse(startedAt: newValue)
             }
 
             Divider()
+        }
+    }
+
+    /// Runs whatever remains of the pulse that began at `start`: fade in (the
+    /// part not yet elapsed), hold, then fade out. A nil start is ignored —
+    /// the store clears an entry when its pulse is over, by which time this
+    /// row's own fade-out has run. A row that first sees a pulse already in
+    /// its fade-out phase skips it rather than flashing in and out at once.
+    private func runPulse(startedAt start: Date?) {
+        guard let start else { return }
+        let elapsed = Date().timeIntervalSince(start)
+        let fadeIn = PulseAnimationState.fadeInDuration
+        let holdEnd = fadeIn + PulseAnimationState.holdDuration
+        guard elapsed < holdEnd else { return }
+        DiagnosticsLog.log(.animation, "[\(taxon.id)] pulse start (elapsed \(elapsed))")
+        pulseTask?.cancel()
+        pulseAnimation = elapsed < fadeIn ? .easeIn(duration: fadeIn - elapsed) : nil
+        isPulsing = true
+        pulseTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(holdEnd - elapsed))
+            guard !Task.isCancelled else { return }
+            DiagnosticsLog.log(.animation, "[\(taxon.id)] pulse fade-out begin")
+            pulseAnimation = .easeOut(duration: PulseAnimationState.fadeOutDuration)
+            isPulsing = false
         }
     }
 
