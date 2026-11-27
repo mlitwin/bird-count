@@ -30,13 +30,33 @@ struct SyncOverview {
         return false
     }
 
-    /// Observations not yet delivered to some destination. Cloud-dirty
-    /// records only count when signed in — otherwise there is nowhere to
-    /// deliver them.
+    /// Observations Sync Now can deliver right now: cloud-dirty records
+    /// (when signed in) plus records queued for paired devices in range.
+    /// Queues for absent devices are excluded — nothing can clear them until
+    /// the device is back — and surface via `awayQueues` instead.
     var queuedCount: Int {
-        var ids = cloudAuth.isSignedIn ? observations.dirtyIds : []
-        for peer in pairedPeers.peers { ids.formUnion(peer.pendingIds) }
+        Self.deliverableCount(
+            cloudDirty: cloudAuth.isSignedIn ? observations.dirtyIds : [],
+            peers: pairedPeers.peers,
+            present: autoSync.presentPeerIDs
+        )
+    }
+
+    /// Paired devices out of range that have records waiting for them.
+    var awayQueues: [(name: String, count: Int)] {
+        Self.awayQueues(peers: pairedPeers.peers, present: autoSync.presentPeerIDs)
+    }
+
+    static func deliverableCount(cloudDirty: Set<UUID>, peers: [PairedPeer], present: Set<UUID>) -> Int {
+        var ids = cloudDirty
+        for peer in peers where present.contains(peer.id) { ids.formUnion(peer.pendingIds) }
         return ids.count
+    }
+
+    static func awayQueues(peers: [PairedPeer], present: Set<UUID>) -> [(name: String, count: Int)] {
+        peers
+            .filter { !present.contains($0.id) && !$0.pendingIds.isEmpty }
+            .map { ($0.displayName, $0.pendingIds.count) }
     }
 
     /// Most recent successful delivery to any destination.
@@ -60,6 +80,16 @@ struct SyncOverview {
         if queuedCount > 0 { return String(format: Strings.Sync.Status.waiting.string, queuedCount) }
         guard let last = lastSyncDate else { return Strings.Sync.Status.upToDate.string }
         return String(format: Strings.Sync.Status.synced.string, Self.relative(last, now: now))
+    }
+
+    /// `statusLine` plus what is waiting for out-of-range devices, e.g.
+    /// "Up to date · 52 waiting for iPad". For the sync sheet's summary.
+    func detailStatusLine(now: Date = Date()) -> String {
+        guard hasTargets, !isActive, !cloudFailed else { return statusLine(now: now) }
+        let away = awayQueues.map {
+            String(format: Strings.Sync.Status.waitingForDevice.string, $0.count, $0.name)
+        }
+        return ([statusLine(now: now)] + away).joined(separator: " · ")
     }
 
     /// Sync every destination now: the cloud (if signed in) and each paired

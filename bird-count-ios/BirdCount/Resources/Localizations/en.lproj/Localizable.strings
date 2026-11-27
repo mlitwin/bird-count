@@ -229,6 +229,7 @@
 "sync.status.syncing" = "Syncing…";
 "sync.status.failed" = "Sync failed — see details";
 "sync.status.waiting" = "%d waiting to sync";
+"sync.status.waiting.for.device" = "%1$d waiting for %2$@";
 "sync.status.synced" = "Synced %@";
 "sync.status.up.to.date" = "Up to date";
 

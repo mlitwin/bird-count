@@ -84,6 +84,7 @@
 		74B8F430E8C93C588A4362D4 /* ObservationImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4E0656D1C0DE75E7F15E66 /* ObservationImportService.swift */; };
 		74F6EE9B7B2BA6BE0F8F20A0 /* AppHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF1503D4300A927D857CA79D /* AppHeaderView.swift */; };
 		75089FF45C05EBC6944800A2 /* ObservationStoreCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D9C8368572CC7976F0E8145 /* ObservationStoreCache.swift */; };
+		7746C0C35C6B78F275CE0F68 /* SyncOverviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC8E23A9E73660C77B1FDD6 /* SyncOverviewTests.swift */; };
 		77AF3DEC1F3CE827F22D458E /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E83557E0B3151DB0A65A1E5 /* SettingsStore.swift */; };
 		7803ACA26233782463A7568B /* MockSyncTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B29D04C3005F2B05B763ABE /* MockSyncTransport.swift */; };
 		7A22FED02A00AB933F55FDDD /* observation-full.json in Resources */ = {isa = PBXBuildFile; fileRef = AA31B2792ECE1DF0FEA9ABDB /* observation-full.json */; };
@@ -273,6 +274,7 @@
 		AAB033B63B8BA21E798393B5 /* CloudSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncService.swift; sourceTree = "<group>"; };
 		AAF950B624CB607CBE3D9EEE /* ObserverAttribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObserverAttribution.swift; sourceTree = "<group>"; };
 		AB12E82781CB9796FB9325C9 /* ObservationJSONImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservationJSONImportService.swift; sourceTree = "<group>"; };
+		ABC8E23A9E73660C77B1FDD6 /* SyncOverviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncOverviewTests.swift; sourceTree = "<group>"; };
 		ACE54AAF3F1AD141A1500384 /* SchemaConformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaConformanceTests.swift; sourceTree = "<group>"; };
 		AD12BB59D440BC995C372E0D /* checklist-US-CA-041.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "checklist-US-CA-041.json"; sourceTree = "<group>"; };
 		ADC77B18841A15AD55E15881 /* missing-id.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "missing-id.json"; sourceTree = "<group>"; };
@@ -671,6 +673,7 @@
 				2B48FAF6DF04D018B8759A7C /* PairingViewModelTests.swift */,
 				759E1BDA195DE29EB09EB52A /* PeerAutoSyncServiceTests.swift */,
 				D6EE5A02ACD38FA84A9755A8 /* PulseAnimationStateTests.swift */,
+				ABC8E23A9E73660C77B1FDD6 /* SyncOverviewTests.swift */,
 				C578A45541EF125457E6EADC /* SyncViewModelTests.swift */,
 			);
 			path = Tests;
@@ -1046,6 +1049,7 @@
 				9E132AFAD0B5714C384519EF /* PairingViewModelTests.swift in Sources */,
 				5EFFF1AF8C2D4A7BF0B06A79 /* PeerAutoSyncServiceTests.swift in Sources */,
 				33589ADDF03AB7CC52C1CD1C /* PulseAnimationStateTests.swift in Sources */,
+				7746C0C35C6B78F275CE0F68 /* SyncOverviewTests.swift in Sources */,
 				4004CD9239509E815B15095D /* SyncViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

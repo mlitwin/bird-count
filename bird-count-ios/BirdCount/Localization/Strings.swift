@@ -217,6 +217,7 @@ enum Strings {
             static let syncing = LocalizedString("sync.status.syncing")
             static let failed = LocalizedString("sync.status.failed")
             static let waiting = LocalizedString("sync.status.waiting")
+            static let waitingForDevice = LocalizedString("sync.status.waiting.for.device")
             static let synced = LocalizedString("sync.status.synced")
             static let upToDate = LocalizedString("sync.status.up.to.date")
         }

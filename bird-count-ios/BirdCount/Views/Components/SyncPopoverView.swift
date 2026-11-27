@@ -83,7 +83,7 @@ struct SyncStatusSheet: View {
                         .fill(summaryColor(overview))
                         .frame(width: 8, height: 8)
                 }
-                Text(overview.statusLine())
+                Text(overview.detailStatusLine())
                     .foregroundStyle(.secondary)
             }
 
