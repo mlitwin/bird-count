@@ -40,7 +40,7 @@ struct CloudAPIClient {
 
         var errorDescription: String? {
             switch self {
-            case .http(let status, let body): return "Sync failed (\(status)): \(body)"
+            case .http(let status, let body): return String(format: Strings.Cloud.httpFailure.string, status, body)
             }
         }
     }

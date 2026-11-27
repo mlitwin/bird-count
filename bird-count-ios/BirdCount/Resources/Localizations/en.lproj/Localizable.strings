@@ -256,6 +256,17 @@
 "sync.panel.auto.sync.off" = "%@ · Auto sync off";
 "sync.panel.low.data.first.sync" = "Low Data Mode is on. Tap Sync Now to download cloud observations for the first time.";
 
+/* Cloud sync progress and errors */
+"cloud.preparing" = "Preparing…";
+"cloud.syncing.chunk" = "Syncing %d/%d…";
+"cloud.downloading" = "Downloading…";
+"cloud.sign.in.to.sync" = "Sign in to sync";
+"cloud.session.expired" = "Session expired — sign in again to sync";
+"cloud.http.failure" = "Sync failed (%d): %@";
+"cloud.not.signed.in" = "Not signed in";
+"cloud.sign.in.cancelled" = "Sign-in was cancelled or failed";
+"cloud.sign.in.failed" = "Sign-in failed: %@";
+
 /* User sync status rows */
 "user.queued.for.upload" = "Queued for upload";
 "user.peer.queued" = "%d queued";

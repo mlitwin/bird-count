@@ -196,11 +196,11 @@ public final class CloudSyncService {
 
     public func syncNow(store: ObservationStore) async {
         guard auth.isSignedIn else {
-            state = .failure("Sign in to sync")
+            state = .failure(Strings.Cloud.signInToSync.string)
             return
         }
         guard store.isLoaded, !isSyncing else { return }
-        state = .syncing("Preparing…")
+        state = .syncing(Strings.Cloud.preparing.string)
 
         // Keep the process alive if the user backgrounds the app mid-sync
         // (~30s grace); on expiry the sync is cancelled. An interrupted sync
@@ -249,7 +249,7 @@ public final class CloudSyncService {
             if chunks.isEmpty { chunks = [[]] } // pull-only sync
 
             for (index, chunk) in chunks.enumerated() {
-                state = .syncing("Syncing \(index + 1)/\(chunks.count)…")
+                state = .syncing(String(format: Strings.Cloud.syncingChunk.string, index + 1, chunks.count))
                 var req = SyncRequestBody(clientId: clientId, cursor: cursor, changes: chunk)
                 req.serverSyncedObservationNumberHWM = store.serverSyncedHWM
                 let response = try await api.sync(req)
@@ -275,7 +275,7 @@ public final class CloudSyncService {
                 if index == chunks.count - 1 {
                     var hasMore = response.hasMore
                     while hasMore {
-                        state = .syncing("Downloading…")
+                        state = .syncing(Strings.Cloud.downloading.string)
                         let page = try await api.observations(hwm: store.serverSyncedHWM)
                         // Guard: GSI-based HWM pull cannot return hasMore=true with empty changes,
                         // but break defensively to avoid an infinite loop if the server misbehaves.
@@ -307,7 +307,7 @@ public final class CloudSyncService {
             } else if !auth.isSignedIn {
                 // A failed token refresh signs the user out (see
                 // CloudAuthService); surface that as a re-auth prompt.
-                state = .failure("Session expired — sign in again to sync")
+                state = .failure(Strings.Cloud.sessionExpired.string)
             } else {
                 state = .failure(error.localizedDescription)
             }

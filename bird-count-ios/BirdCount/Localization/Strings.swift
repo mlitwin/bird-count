@@ -262,6 +262,21 @@ enum Strings {
         }
     }
     
+    // MARK: - Cloud
+    /// Cloud sync progress and errors (CloudSyncService, CloudAuthService,
+    /// CloudAPIClient), shown in the sync sheet.
+    enum Cloud {
+        static let preparing = LocalizedString("cloud.preparing")
+        static let syncingChunk = LocalizedString("cloud.syncing.chunk")
+        static let downloading = LocalizedString("cloud.downloading")
+        static let signInToSync = LocalizedString("cloud.sign.in.to.sync")
+        static let sessionExpired = LocalizedString("cloud.session.expired")
+        static let httpFailure = LocalizedString("cloud.http.failure")
+        static let notSignedIn = LocalizedString("cloud.not.signed.in")
+        static let signInCancelled = LocalizedString("cloud.sign.in.cancelled")
+        static let signInFailed = LocalizedString("cloud.sign.in.failed")
+    }
+
     // MARK: - Accessibility
     enum Accessibility {
         static let speciesObserved = LocalizedString("accessibility.species.observed")

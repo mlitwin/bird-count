@@ -30,9 +30,9 @@ public final class CloudAuthService: NSObject {
 
         public var errorDescription: String? {
             switch self {
-            case .notSignedIn: return "Not signed in"
-            case .badCallback: return "Sign-in was cancelled or failed"
-            case .tokenEndpoint(let detail): return "Sign-in failed: \(detail)"
+            case .notSignedIn: return Strings.Cloud.notSignedIn.string
+            case .badCallback: return Strings.Cloud.signInCancelled.string
+            case .tokenEndpoint(let detail): return String(format: Strings.Cloud.signInFailed.string, detail)
             }
         }
     }
