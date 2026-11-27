@@ -206,7 +206,47 @@ enum Strings {
         static let recordSentMultiple = LocalizedString("sync.record.sent.multiple")
         static let recordReceivedSingle = LocalizedString("sync.record.received.single")
         static let recordReceivedMultiple = LocalizedString("sync.record.received.multiple")
-        
+        static let syncNow = LocalizedString("sync.now")
+        static let details = LocalizedString("sync.details")
+
+        /// One-line combined status (badge menu, sheet summary).
+        enum Status {
+            static let notSetUp = LocalizedString("sync.status.not.set.up")
+            static let syncing = LocalizedString("sync.status.syncing")
+            static let failed = LocalizedString("sync.status.failed")
+            static let waiting = LocalizedString("sync.status.waiting")
+            static let synced = LocalizedString("sync.status.synced")
+            static let upToDate = LocalizedString("sync.status.up.to.date")
+        }
+
+        /// Sync details sheet.
+        enum Panel {
+            static let title = LocalizedString("sync.panel.title")
+            static let cloud = LocalizedString("sync.panel.cloud")
+            static let account = LocalizedString("sync.panel.account")
+            static let appleID = LocalizedString("sync.panel.apple.id")
+            static let signedIn = LocalizedString("sync.panel.signed.in")
+            static let signInWithApple = LocalizedString("sync.panel.sign.in.with.apple")
+            static let signOut = LocalizedString("sync.panel.sign.out")
+            static let lastSync = LocalizedString("sync.panel.last.sync")
+            static let never = LocalizedString("sync.panel.never")
+            static let autoSync = LocalizedString("sync.panel.auto.sync")
+            static let reuploadAll = LocalizedString("sync.panel.reupload.all")
+            static let resyncAll = LocalizedString("sync.panel.resync.all")
+            static let resyncAllConfirmTitle = LocalizedString("sync.panel.resync.all.confirm.title")
+            static let resyncAllConfirmMessage = LocalizedString("sync.panel.resync.all.confirm.message")
+            static let resync = LocalizedString("sync.panel.resync")
+            static let queued = LocalizedString("sync.panel.queued")
+            static let nearby = LocalizedString("sync.panel.nearby")
+            static let away = LocalizedString("sync.panel.away")
+            static let offline = LocalizedString("sync.panel.offline")
+            static let wifi = LocalizedString("sync.panel.wifi")
+            static let cellular = LocalizedString("sync.panel.cellular")
+            static let lowDataMode = LocalizedString("sync.panel.low.data.mode")
+            static let autoSyncOff = LocalizedString("sync.panel.auto.sync.off")
+            static let lowDataFirstSync = LocalizedString("sync.panel.low.data.first.sync")
+        }
+
         enum Approval {
             static let request = LocalizedString("sync.request")
             static let from = LocalizedString("sync.from")

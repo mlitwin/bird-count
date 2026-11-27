@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Full-screen sync sheet — mirrors the Settings sheet style.
-/// Consolidates all sync controls: cloud status, auto-sync, per-peer
-/// status/queue/actions, pairing, and global Re-sync All.
+/// Summary (status + Sync Now) first, then per-destination detail: cloud,
+/// paired devices, account, and global Re-sync All.
 struct SyncStatusSheet: View {
     @Environment(ObservationStore.self) private var observations
     @Environment(PairedPeersStore.self) private var pairedPeers
@@ -16,8 +16,14 @@ struct SyncStatusSheet: View {
     @State private var signInError: String?
     @State private var showResyncConfirmation = false
 
-    private var hasSyncTargets: Bool {
-        cloudAuth.isSignedIn || !pairedPeers.peers.isEmpty
+    private var overview: SyncOverview {
+        SyncOverview(
+            observations: observations,
+            pairedPeers: pairedPeers,
+            cloudSync: cloudSync,
+            cloudAuth: cloudAuth,
+            autoSync: autoSync
+        )
     }
 
     private var emailBinding: Binding<String> {
@@ -27,11 +33,13 @@ struct SyncStatusSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                summarySection
                 cloudSection
                 pairedDevicesSection
+                accountSection
                 resyncAllSection
             }
-            .navigationTitle("Sync")
+            .navigationTitle(Strings.Sync.Panel.title.string)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -39,11 +47,11 @@ struct SyncStatusSheet: View {
                 }
             }
             .confirmationDialog(
-                "Re-sync all data?",
+                Strings.Sync.Panel.resyncAllConfirmTitle.string,
                 isPresented: $showResyncConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Re-sync All") {
+                Button(Strings.Sync.Panel.resyncAll.string) {
                     if cloudAuth.isSignedIn {
                         Task { await cloudSync.resyncAll(store: observations) }
                     }
@@ -56,11 +64,50 @@ struct SyncStatusSheet: View {
                 }
                 Button(Strings.General.cancel.string, role: .cancel) {}
             } message: {
-                Text("Re-queues every observation for upload to the cloud and delivery to all paired peers. Nothing is deleted; use this if devices are out of sync.")
+                Text(Strings.Sync.Panel.resyncAllConfirmMessage.string)
             }
         }
         .sheet(isPresented: $showPairSheet) {
             PairDeviceSheet()
+        }
+    }
+
+    // MARK: - Summary section
+
+    @ViewBuilder
+    private var summarySection: some View {
+        let overview = overview
+        Section {
+            HStack(spacing: 8) {
+                if overview.isActive {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Circle()
+                        .fill(summaryColor(overview))
+                        .frame(width: 8, height: 8)
+                }
+                Text(overview.statusLine())
+                    .foregroundStyle(.secondary)
+            }
+
+            if overview.hasTargets {
+                Button {
+                    overview.syncAll()
+                } label: {
+                    Text(Strings.Sync.syncNow.string)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(overview.isActive)
+            }
+        }
+    }
+
+    private func summaryColor(_ overview: SyncOverview) -> Color {
+        switch overview.indicator {
+        case .failed: return .orange
+        case .queued: return .accentColor
+        case .none: return overview.hasTargets ? .green : Color(.secondaryLabel)
         }
     }
 
@@ -69,22 +116,7 @@ struct SyncStatusSheet: View {
     @ViewBuilder
     private var cloudSection: some View {
         Section {
-            // Email address used as observer identifier
-            TextField(Strings.User.emailPlaceholder.string, text: emailBinding)
-                .textContentType(.emailAddress)
-                .keyboardType(.emailAddress)
-                .autocapitalization(.none)
-                .disableAutocorrection(true)
-
             if cloudAuth.isSignedIn {
-                // Apple ID display
-                HStack {
-                    Text("Apple ID")
-                    Spacer()
-                    Text(cloudAuth.accountEmail ?? "Signed in")
-                        .foregroundStyle(.secondary)
-                }
-
                 // Connection status
                 HStack(spacing: 8) {
                     Circle()
@@ -94,13 +126,22 @@ struct SyncStatusSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if case .failure(let msg) = cloudSync.state {
-                    Text(msg).font(.footnote).foregroundStyle(.orange)
+                if case .syncing(let msg) = cloudSync.state {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(msg).foregroundStyle(.secondary)
+                    }
+                }
+
+                if cloudSync.isConstrained && observations.cloudSyncCursor == nil {
+                    Text(Strings.Sync.Panel.lowDataFirstSync.string)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 // Queue count
                 HStack {
-                    Text("Queued for upload")
+                    Text(Strings.User.queuedForUpload.string)
                     Spacer()
                     Text("\(observations.dirtyIds.count)")
                         .foregroundStyle(.secondary)
@@ -109,39 +150,25 @@ struct SyncStatusSheet: View {
 
                 // Last sync
                 HStack {
-                    Text("Last sync")
+                    Text(Strings.Sync.Panel.lastSync.string)
                     Spacer()
-                    Text(cloudSync.lastSyncDate.map(relativeDate) ?? "Never")
+                    Text(cloudSync.lastSyncDate.map { SyncOverview.relative($0) } ?? Strings.Sync.Panel.never.string)
                         .foregroundStyle(.secondary)
                 }
 
-                // Auto-sync toggle
-                Toggle("Auto sync on Wi-Fi", isOn: Binding(
+                Toggle(Strings.Sync.Panel.autoSync.string, isOn: Binding(
                     get: { cloudSync.autoSyncEnabled },
                     set: { cloudSync.autoSyncEnabled = $0 }
                 ))
 
-                // Sync Now / in-progress indicator
-                if case .syncing(let msg) = cloudSync.state {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(msg).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Button("Sync Now") {
-                        Task { await cloudSync.syncNow(store: observations) }
-                    }
-                }
-
-                // Re-upload All (cloud only; toolbar "Re-sync All" covers cloud + peers)
-                Button("Re-upload All") {
+                // Re-upload All (cloud only; "Re-sync All" below covers cloud + peers)
+                Button(Strings.Sync.Panel.reuploadAll.string) {
                     Task { await cloudSync.resyncAll(store: observations) }
                 }
                 .foregroundStyle(.orange)
-
-                Button("Sign out", role: .destructive) { cloudAuth.signOut() }
+                .disabled(cloudSync.isSyncing)
             } else {
-                Button("Sign in with Apple") {
+                Button(Strings.Sync.Panel.signInWithApple.string) {
                     signInError = nil
                     Task {
                         do { try await cloudAuth.signIn() }
@@ -153,7 +180,7 @@ struct SyncStatusSheet: View {
                 }
             }
         } header: {
-            Text("iCloud")
+            Text(Strings.Sync.Panel.cloud.string)
         }
     }
 
@@ -177,16 +204,43 @@ struct SyncStatusSheet: View {
         }
     }
 
+    // MARK: - Account section
+
+    @ViewBuilder
+    private var accountSection: some View {
+        Section {
+            // Email address used as observer identifier
+            TextField(Strings.User.emailPlaceholder.string, text: emailBinding)
+                .textContentType(.emailAddress)
+                .keyboardType(.emailAddress)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+
+            if cloudAuth.isSignedIn {
+                HStack {
+                    Text(Strings.Sync.Panel.appleID.string)
+                    Spacer()
+                    Text(cloudAuth.accountEmail ?? Strings.Sync.Panel.signedIn.string)
+                        .foregroundStyle(.secondary)
+                }
+                Button(Strings.Sync.Panel.signOut.string, role: .destructive) { cloudAuth.signOut() }
+            }
+        } header: {
+            Text(Strings.Sync.Panel.account.string)
+        }
+    }
+
     // MARK: - Re-sync All section
 
     @ViewBuilder
     private var resyncAllSection: some View {
+        let hasTargets = overview.hasTargets
         Section {
-            Button("Re-sync All") {
+            Button(Strings.Sync.Panel.resyncAll.string) {
                 showResyncConfirmation = true
             }
-            .foregroundStyle(hasSyncTargets ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
-            .disabled(!hasSyncTargets)
+            .foregroundStyle(hasTargets ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+            .disabled(!hasTargets)
         }
     }
 
@@ -194,15 +248,21 @@ struct SyncStatusSheet: View {
 
     private var cloudStatusColor: Color {
         if case .failure = cloudSync.state { return .orange }
-        if cloudSync.isOnWifi && cloudSync.autoSyncEnabled { return .green }
+        if cloudSync.isOnline && cloudSync.autoSyncEnabled { return .green }
         return .yellow
     }
 
     private var cloudStatusLabel: String {
         if case .failure(let msg) = cloudSync.state { return msg }
-        if cloudSync.isOnWifi && cloudSync.autoSyncEnabled { return "Wi-Fi · Auto-sync on" }
-        if cloudSync.isOnWifi { return "Wi-Fi · Auto-sync off" }
-        return "No Wi-Fi"
+        guard cloudSync.isOnline else { return Strings.Sync.Panel.offline.string }
+        var label = cloudSync.isExpensive ? Strings.Sync.Panel.cellular.string : Strings.Sync.Panel.wifi.string
+        if cloudSync.isConstrained {
+            label = String(format: Strings.Sync.Panel.lowDataMode.string, label)
+        }
+        if !cloudSync.autoSyncEnabled {
+            label = String(format: Strings.Sync.Panel.autoSyncOff.string, label)
+        }
+        return label
     }
 }
 
@@ -226,14 +286,14 @@ private struct PeerRows: View {
             Circle()
                 .fill(isPresent ? Color.green : Color(.secondaryLabel))
                 .frame(width: 8, height: 8)
-            Text(isPresent ? "Nearby" : "Away")
+            Text(isPresent ? Strings.Sync.Panel.nearby.string : Strings.Sync.Panel.away.string)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
 
         // Queue count
         HStack {
-            Text("Queued")
+            Text(Strings.Sync.Panel.queued.string)
             Spacer()
             Text("\(peer.pendingIds.count)")
                 .foregroundStyle(.secondary)
@@ -242,21 +302,21 @@ private struct PeerRows: View {
 
         // Last sync
         HStack {
-            Text("Last sync")
+            Text(Strings.Sync.Panel.lastSync.string)
             Spacer()
-            Text(peer.lastSyncDate.map(relativeDate) ?? "Never")
+            Text(peer.lastSyncDate.map { SyncOverview.relative($0) } ?? Strings.Sync.Panel.never.string)
                 .foregroundStyle(.secondary)
         }
 
         // Sync Now (present peers only)
         if isPresent {
-            Button("Sync Now") {
+            Button(Strings.Sync.syncNow.string) {
                 autoSync.syncNow(peerID: peer.id)
             }
         }
 
         // Re-sync
-        Button("Re-sync") {
+        Button(Strings.Sync.Panel.resync.string) {
             pairedPeers.resetPending(for: peer.id, store: observations)
             if isPresent { autoSync.syncNow(peerID: peer.id) }
         }
@@ -267,18 +327,6 @@ private struct PeerRows: View {
             pairedPeers.unpair(peer.id)
         }
     }
-}
-
-// MARK: - Utilities
-
-private let relativeDateFormatter: RelativeDateTimeFormatter = {
-    let f = RelativeDateTimeFormatter()
-    f.unitsStyle = .abbreviated
-    return f
-}()
-
-private func relativeDate(_ date: Date) -> String {
-    relativeDateFormatter.localizedString(for: date, relativeTo: Date())
 }
 
 #if DEBUG

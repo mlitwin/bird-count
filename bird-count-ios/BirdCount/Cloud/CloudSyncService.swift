@@ -22,10 +22,14 @@ public final class CloudSyncService {
     public private(set) var state: SyncState = .idle
     public private(set) var lastSyncDate: Date?
     public private(set) var lastStats: ObservationStore.MergeStatistics?
-    /// Path is satisfied and not expensive (wifi, not cellular/hotspot).
-    public private(set) var isOnWifi = false
+    /// Any usable network path (wifi or cellular).
+    public private(set) var isOnline = false
+    /// Cellular or personal hotspot — status display only.
+    public private(set) var isExpensive = false
+    /// Low Data Mode is on for the current path.
+    public private(set) var isConstrained = false
 
-    /// User preference: sync automatically (on wifi, when signed in).
+    /// User preference: sync automatically when signed in and online.
     public var autoSyncEnabled: Bool {
         didSet {
             UserDefaults.standard.set(autoSyncEnabled, forKey: Self.autoSyncKey)
@@ -40,13 +44,23 @@ public final class CloudSyncService {
     private static let lastSyncKey = "CloudLastSyncDate"
     private static let clientIdKey = "CloudClientId"
     private static let autoSyncKey = "CloudAutoSyncEnabled"
-    /// Wifi-restored / foregrounded: sync soon.
+    /// Network restored: sync soon (coalesces path flapping).
     static let triggerDebounce: TimeInterval = 3
     /// After a local mutation: let a counting session settle first.
     static let mutationDebounce: TimeInterval = 30
+    /// App opened: skip the sync if one succeeded this recently.
+    static let foregroundThrottle: TimeInterval = 10
+    /// Background flush: don't start another pass with less time than this.
+    static let minBackgroundPassTime: TimeInterval = 10
 
     private var pathMonitor: NWPathMonitor?
+    /// The first path update arrives just after launch; it starts the
+    /// launch sync immediately rather than after the restore debounce.
+    private var awaitingFirstPath = true
     private var pendingSyncTask: Task<Void, Never>?
+    /// The sync currently running, so callers can wait on or cancel it.
+    private var inFlight: Task<Void, Never>?
+    private var backgroundFlushTask: Task<Void, Never>?
     private weak var autoSyncStore: ObservationStore?
     private var dirtyObserver: NSObjectProtocol?
 
@@ -71,20 +85,28 @@ public final class CloudSyncService {
 
     // MARK: Auto sync
 
-    /// Start the auto-sync triggers: wifi restoration (NWPathMonitor) and
-    /// local mutations (store notification, long debounce). The foreground
-    /// trigger calls requestSync from the scenePhase observer in the app.
+    /// Start the auto-sync triggers: network restoration (NWPathMonitor; the
+    /// first update doubles as the launch sync) and local mutations (store
+    /// notification, long debounce). The app's scenePhase observer calls
+    /// syncOnForeground / syncOnBackground.
     public func activateAutoSync(store: ObservationStore) {
+        guard autoSyncStore == nil else { return }
         autoSyncStore = store
 
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
-            let onWifi = path.status == .satisfied && !path.isExpensive
+            let online = path.status == .satisfied
+            let expensive = path.isExpensive
+            let constrained = path.isConstrained
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let cameOnline = onWifi && !self.isOnWifi
-                self.isOnWifi = onWifi
-                if cameOnline { self.requestSync(after: Self.triggerDebounce) }
+                let cameOnline = online && !self.isOnline
+                let isFirst = self.awaitingFirstPath
+                self.awaitingFirstPath = false
+                self.isOnline = online
+                self.isExpensive = expensive
+                self.isConstrained = constrained
+                if cameOnline { self.requestSync(after: isFirst ? 0 : Self.triggerDebounce) }
             }
         }
         monitor.start(queue: DispatchQueue(label: "org.antoninus.birdcount.pathmonitor"))
@@ -101,18 +123,64 @@ public final class CloudSyncService {
         }
     }
 
-    /// Debounced sync: coalesces bursts of triggers; a shorter-delay request
-    /// supersedes a pending longer one. No-op unless signed in, auto-sync is
-    /// on, and we are on wifi at fire time.
+    /// Debounced sync: coalesces bursts of triggers; a later request
+    /// replaces a pending one. No-op unless `canAutoSync` holds at fire time.
     public func requestSync(after delay: TimeInterval = 3) {
         guard autoSyncEnabled, auth.isSignedIn else { return }
         pendingSyncTask?.cancel()
         pendingSyncTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled, let self, let store = self.autoSyncStore else { return }
-            guard self.autoSyncEnabled, self.auth.isSignedIn, self.isOnWifi, !self.isSyncing else { return }
+            guard self.canAutoSync(store: store), !self.isSyncing else { return }
             await self.syncNow(store: store)
         }
+    }
+
+    /// App opened: sync right away so the user sees new data, unless a
+    /// sync just succeeded.
+    public func syncOnForeground() {
+        if let last = lastSyncDate, Date().timeIntervalSince(last) < Self.foregroundThrottle { return }
+        requestSync(after: 0)
+    }
+
+    /// App backgrounded: push anything queued before iOS suspends the app
+    /// (~30s grace), instead of leaving it for the mutation debounce, which
+    /// would never fire while suspended. Synchronous so the assertion is
+    /// held before the scene-phase handler returns.
+    public func syncOnBackground() {
+        guard let store = autoSyncStore, canAutoSync(store: store), !store.dirtyIds.isEmpty,
+              backgroundFlushTask == nil else { return }
+        pendingSyncTask?.cancel()
+
+        let assertion = BackgroundAssertion(name: "CloudSyncFlush") { [weak self] in
+            self?.backgroundFlushTask?.cancel()
+        }
+        backgroundFlushTask = Task { @MainActor [weak self] in
+            defer {
+                self?.backgroundFlushTask = nil
+                assertion.end()
+            }
+            // Two passes: the second catches records dirtied while an
+            // already-running sync (or the first pass) was in flight.
+            for _ in 0..<2 {
+                guard let self else { return }
+                await self.inFlight?.value
+                guard !Task.isCancelled, self.canAutoSync(store: store), !store.dirtyIds.isEmpty,
+                      UIApplication.shared.backgroundTimeRemaining > Self.minBackgroundPassTime
+                else { break }
+                await self.syncNow(store: store)
+            }
+            store.flushPendingPersist()
+        }
+    }
+
+    /// Gate for every automatic trigger. Any network is fine (deltas are a
+    /// few KB) except that in Low Data Mode the first-ever sync — a full
+    /// pull of the shared pool — waits for an explicit Sync Now.
+    private func canAutoSync(store: ObservationStore) -> Bool {
+        guard autoSyncEnabled, auth.isSignedIn, isOnline, store.isLoaded else { return false }
+        if isConstrained && store.cloudSyncCursor == nil { return false }
+        return true
     }
 
     /// Recovery sync: forget the cursor and HWMs so the next sync re-uploads every
@@ -131,15 +199,27 @@ public final class CloudSyncService {
             state = .failure("Sign in to sync")
             return
         }
-        guard !isSyncing else { return }
+        guard store.isLoaded, !isSyncing else { return }
         state = .syncing("Preparing…")
 
         // Keep the process alive if the user backgrounds the app mid-sync
-        // (~30s grace). An interrupted sync is safe regardless — dirty ids
-        // clear only on server ack — this just lets sessions finish cleanly.
-        beginBackgroundAssertion()
-        defer { endBackgroundAssertion() }
+        // (~30s grace); on expiry the sync is cancelled. An interrupted sync
+        // is safe regardless — dirty ids clear only on server ack.
+        let assertion = BackgroundAssertion(name: "CloudSync") { [weak self] in
+            self?.inFlight?.cancel()
+        }
+        let task = Task { @MainActor in await self.performSync(store: store) }
+        inFlight = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        inFlight = nil
+        assertion.end()
+    }
 
+    private func performSync(store: ObservationStore) async {
         do {
             let api = CloudAPIClient(auth: auth)
 
@@ -220,32 +300,18 @@ public final class CloudSyncService {
             UserDefaults.standard.set(lastSyncDate, forKey: Self.lastSyncKey)
             state = .idle
         } catch {
-            // A failed token refresh signs the user out (see CloudAuthService);
-            // surface that as a re-auth prompt rather than a raw error.
-            if !auth.isSignedIn {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                // Background time ran out. Nothing is lost (dirty ids clear
+                // only on ack); the next sync picks up where this one stopped.
+                state = .idle
+            } else if !auth.isSignedIn {
+                // A failed token refresh signs the user out (see
+                // CloudAuthService); surface that as a re-auth prompt.
                 state = .failure("Session expired — sign in again to sync")
             } else {
                 state = .failure(error.localizedDescription)
             }
         }
-    }
-
-    // MARK: Background task assertion
-
-    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-
-    private func beginBackgroundAssertion() {
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "CloudSync") { [weak self] in
-            // Expiration handler: the system requires endBackgroundTask
-            // before it force-ends the assertion.
-            Task { @MainActor [weak self] in self?.endBackgroundAssertion() }
-        }
-    }
-
-    private func endBackgroundAssertion() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-        backgroundTask = .invalid
     }
 
     private func accumulate(_ total: inout ObservationStore.MergeStatistics, _ new: ObservationStore.MergeStatistics) {
@@ -258,5 +324,30 @@ public final class CloudSyncService {
     private static func rewound(_ cursor: String?) -> String {
         guard let cursor, let value = Int64(cursor) else { return "0" }
         return String(max(0, value - cursorRewindMs))
+    }
+}
+
+/// A `beginBackgroundTask` assertion that ends exactly once: either by
+/// `end()` or on expiry, after running `onExpire` (which should cancel the
+/// work it protects).
+@MainActor
+private final class BackgroundAssertion {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String, onExpire: @escaping @MainActor () -> Void) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            // Expiration handlers run on the main thread; the system
+            // requires endBackgroundTask before it force-ends the assertion.
+            MainActor.assumeIsolated {
+                onExpire()
+                self?.end()
+            }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

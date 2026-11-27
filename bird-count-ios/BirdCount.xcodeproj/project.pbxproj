@@ -127,6 +127,7 @@
 		C0197699A83CDB67080AC075 /* ExportFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4898AB1996CB6BF814F7A12 /* ExportFormat.swift */; };
 		C0B46E941915D7EEBD03E60D /* ios_taxonomy_min.json in Resources */ = {isa = PBXBuildFile; fileRef = A9DD5F1234EFBE186A162092 /* ios_taxonomy_min.json */; };
 		C365B63760F17794D9B0605A /* BirdCountApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F3E57E196D1687022B624BA /* BirdCountApp.swift */; };
+		CC857ACC6861E1CDB040AE9D /* SyncOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01D27E027733A8613BD26800 /* SyncOverview.swift */; };
 		CE49C8666467201BFD3BB9F0 /* ScrollTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049CA094A02F4E791BE9535A /* ScrollTestSupport.swift */; };
 		CE7394F1A98A37743A2D7BCC /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105913EBE16FCCF176C74C83 /* ScreenshotTests.swift */; };
 		CF5C3962170A38B6B978CD42 /* summary-response.json in Resources */ = {isa = PBXBuildFile; fileRef = 98BAA75690AC3A811AE5348A /* summary-response.json */; };
@@ -196,6 +197,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		01D27E027733A8613BD26800 /* SyncOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncOverview.swift; sourceTree = "<group>"; };
 		0324A2C48B3F4B335348040A /* CloudAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAuthService.swift; sourceTree = "<group>"; };
 		0381ACBC1A7AFAE798219350 /* DateRangePreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateRangePreset.swift; sourceTree = "<group>"; };
 		041EE40F67A670AB0EA1B053 /* BirdCountCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BirdCountCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -680,6 +682,7 @@
 				BA0F591A1AE1E46E69AD132C /* PeerAutoSyncService.swift */,
 				B0FD6771331ED50B2D66EB96 /* PeerIdentity.swift */,
 				CDE72F123FBC088A5E9B517C /* SyncMessage.swift */,
+				01D27E027733A8613BD26800 /* SyncOverview.swift */,
 				A17B59B4533BFF5B8EDB3E0D /* SyncTransport.swift */,
 				24BA4296CFA48996B37D8ED6 /* SyncViewModel.swift */,
 			);
@@ -972,6 +975,7 @@
 				3C66D2A1DE3E30832AB3D037 /* SuccessView.swift in Sources */,
 				6C9CBAEA8E77832D8787CD76 /* SummaryView.swift in Sources */,
 				567634B647010BC4305F2F0F /* SyncMessage.swift in Sources */,
+				CC857ACC6861E1CDB040AE9D /* SyncOverview.swift in Sources */,
 				AF4599E885E0FADE6C4CE827 /* SyncPopoverView.swift in Sources */,
 				73E849EBBAC6EFCB61213E7E /* SyncSheet.swift in Sources */,
 				E2B46659FAD8D6621FB7E8A6 /* SyncStatusBadge.swift in Sources */,

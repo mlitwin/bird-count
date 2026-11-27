@@ -19,6 +19,13 @@ struct KeychainStore {
     }
 
     func data(for account: String) -> Data? {
+        read(account).data
+    }
+
+    /// Read with the raw status, for callers that must tell "no such item"
+    /// (errSecItemNotFound) apart from "locked before first unlock"
+    /// (errSecInteractionNotAllowed).
+    func read(_ account: String) -> (data: Data?, status: OSStatus) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -27,8 +34,26 @@ struct KeychainStore {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
-        return result as? Data
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        return (status == errSecSuccess ? result as? Data : nil, status)
+    }
+
+    /// Whether data protected until first unlock (this Keychain's items, and
+    /// UserDefaults) is readable. Probes a marker item of the same class:
+    /// before first unlock after a reboot the read fails with
+    /// errSecInteractionNotAllowed instead of returning data.
+    static func isProtectedDataAvailable() -> Bool {
+        let probe = KeychainStore(service: "org.antoninus.birdcount.probe")
+        let account = "protected-data-probe"
+        switch probe.read(account).status {
+        case errSecSuccess:
+            return true
+        case errSecItemNotFound:
+            probe.set(Data([1]), for: account)
+            return probe.read(account).status == errSecSuccess
+        default:
+            return false
+        }
     }
 
     func set(_ value: Data, for account: String) {

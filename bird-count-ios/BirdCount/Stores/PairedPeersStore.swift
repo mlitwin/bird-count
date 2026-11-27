@@ -34,9 +34,21 @@ public final class PairedPeersStore {
     private static let storageKey = "PairedPeers_v1"
     private var changeObserver: NSObjectProtocol?
 
-    public init(defaults: UserDefaults = .standard) {
+    /// False until persisted peers have been read; see
+    /// `ObservationStore.isLoaded` for why loading can be deferred. While
+    /// unloaded, nothing is written back.
+    public private(set) var isLoaded = false
+
+    public init(defaults: UserDefaults = .standard, loadNow: Bool = true) {
         self.defaults = defaults
+        if loadNow { loadIfNeeded() }
+    }
+
+    /// Read persisted peers. Idempotent.
+    public func loadIfNeeded() {
+        guard !isLoaded else { return }
         load()
+        isLoaded = true
     }
 
     deinit {
@@ -156,7 +168,7 @@ public final class PairedPeersStore {
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(peers) else { return }
+        guard isLoaded, let data = try? JSONEncoder().encode(peers) else { return }
         defaults.set(data, forKey: Self.storageKey)
     }
 }

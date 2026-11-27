@@ -36,7 +36,8 @@ import Observation
     /// `makeRecordsDurable`).
     public var cloudSyncCursor: String? {
         didSet {
-            if !isLoading && cloudSyncCursor != oldValue { makeRecordsDurable() }
+            guard isLoaded else { return }
+            if cloudSyncCursor != oldValue { makeRecordsDurable() }
             defaults.set(cloudSyncCursor, forKey: cursorKey)
         }
     }
@@ -44,13 +45,13 @@ import Observation
     /// Highest observationNumber confirmed received from the server via ordered pull.
     /// Sent to the server as `serverSyncedObservationNumberHWM`; never updated from P2P.
     public private(set) var serverSyncedHWM: Int = 0 {
-        didSet { defaults.set(serverSyncedHWM, forKey: serverSyncedHWMKey) }
+        didSet { if isLoaded { defaults.set(serverSyncedHWM, forKey: serverSyncedHWMKey) } }
     }
 
     /// Highest observationNumber seen from any source (server or P2P).
     /// Used in P2P hello to tell peers what you have locally.
     public private(set) var localObservationNumberMax: Int = 0 {
-        didSet { defaults.set(localObservationNumberMax, forKey: localObsNumberMaxKey) }
+        didSet { if isLoaded { defaults.set(localObservationNumberMax, forKey: localObsNumberMaxKey) } }
     }
 
     /// localObservationNumberMax as an Optional — nil when no observations have been numbered yet.
@@ -70,9 +71,23 @@ import Observation
     /// in one process; sharing .standard makes them clobber each other).
     private let defaults: UserDefaults
 
-    public init() {
-        defaults = .standard
+    /// False until persisted state has been read. Before first unlock after
+    /// a reboot, UserDefaults reads come back empty without an error, so the
+    /// app defers `loadIfNeeded()` until protected data is available. While
+    /// unloaded nothing is written back (an empty store must never overwrite
+    /// the real one) and sync must not run (see CloudSyncService).
+    public private(set) var isLoaded = false
+
+    public init(loadNow: Bool = true, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if loadNow { loadIfNeeded() } else { rebuildDerived() }
+    }
+
+    /// Read persisted state. Idempotent.
+    public func loadIfNeeded() {
+        guard !isLoaded else { return }
         load()
+        isLoaded = true
         #if DEBUG
         loadLiveSimDatasetIfRequested()
         #endif
@@ -85,6 +100,7 @@ import Observation
         if !testing {
             load()
         }
+        isLoaded = true
         rebuildDerived()
     }
     
@@ -674,6 +690,7 @@ import Observation
     }
 
     private func persistCloudState() {
+        guard isLoaded else { return }
         defaults.set(dirtyIds.map { $0.uuidString }, forKey: dirtyIdsKey)
         do {
             let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
@@ -707,11 +724,10 @@ import Observation
     /// attach its location), so persists are coalesced to one per runloop tick
     /// and the encode runs off the main thread on a value snapshot.
     private var persistScheduled = false
-    private var isLoading = false
     private static let persistQueue = DispatchQueue(label: "ObservationStorePersist", qos: .utility)
 
     private func persist() {
-        guard !persistScheduled else { return }
+        guard isLoaded, !persistScheduled else { return }
         persistScheduled = true
         DispatchQueue.main.async { [weak self] in
             guard let self, self.persistScheduled else { return }
@@ -731,6 +747,7 @@ import Observation
     /// by creating a second store). The queue-sync also drains any encode
     /// already in flight on the persist queue.
     public func flushPendingPersist() {
+        guard isLoaded else { return }
         persistScheduled = false
         let snapshot = observations
         let defaults = self.defaults
@@ -764,8 +781,6 @@ import Observation
     }
 
     private func load() {
-        isLoading = true
-        defer { isLoading = false }
         if let data = defaults.data(forKey: persistenceKey) {
             do { let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601; observations = try decoder.decode([ObservationRecord].self, from: data) } catch { observations = [] }
         }

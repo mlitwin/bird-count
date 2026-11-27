@@ -19,11 +19,16 @@ struct BirdCountApp: App {
     init() {
         let auth = CloudAuthService()
         _cloudAuth = State(initialValue: auth)
-        _cloudSync = State(initialValue: CloudSyncService(auth: auth))
+        let sync = CloudSyncService(auth: auth)
+        _cloudSync = State(initialValue: sync)
 
-        let observations = ObservationStore()
+        // Before first unlock after a reboot (e.g. a prewarm launch),
+        // persisted state reads back empty; loading it then, and writing it
+        // back, would wipe the real data. Defer until it is readable.
+        let canLoad = KeychainStore.isProtectedDataAvailable()
+        let observations = ObservationStore(loadNow: canLoad)
         let settings = SettingsStore()
-        let paired = PairedPeersStore()
+        let paired = PairedPeersStore(loadNow: canLoad)
         _observationStore = State(initialValue: observations)
         _settingsStore = State(initialValue: settings)
         _pairedPeers = State(initialValue: paired)
@@ -33,7 +38,28 @@ struct BirdCountApp: App {
             pairedPeers: paired
         ))
 
+        // Wired here rather than in a view's onAppear so a launch that never
+        // shows a window still queues records for peers and the cloud.
+        observations.setSettingsStore(settings)
+        sync.activateAutoSync(store: observations)
+        paired.activate(store: observations)
+
+        if !canLoad {
+            Self.protectedDataObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                MainActor.assumeIsolated {
+                    observations.loadIfNeeded()
+                    paired.loadIfNeeded()
+                    sync.syncOnForeground()
+                }
+            }
+        }
     }
+
+    private static var protectedDataObserver: NSObjectProtocol?
 
     var body: some Scene {
         WindowGroup {
@@ -51,20 +77,22 @@ struct BirdCountApp: App {
                 .environment(debugTestHook)
                 #endif
                 .onAppear {
-                    // Set up store dependencies
-                    observationStore.setSettingsStore(settingsStore)
-                    cloudSync.activateAutoSync(store: observationStore)
-                    pairedPeers.activate(store: observationStore)
                     peerAutoSync.setScenePhaseActive(scenePhase != .background)
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        cloudSync.requestSync()
+                        // Cold launch is covered by the first network path
+                        // update; this covers returning from background.
+                        cloudSync.syncOnForeground()
                         dateRangeStore.refreshIfNeeded()
                     }
-                    // Persists are coalesced/async; make sure any pending one
-                    // lands before the app can be suspended.
-                    if phase == .background { observationStore.flushPendingPersist() }
+                    if phase == .background {
+                        // Persists are coalesced/async; make sure any pending
+                        // one lands before the app can be suspended, then
+                        // push queued records while background time remains.
+                        observationStore.flushPendingPersist()
+                        cloudSync.syncOnBackground()
+                    }
                     // != .background: brief .inactive (Control Center, Face
                     // ID) must not drop paired-sync connections.
                     peerAutoSync.setScenePhaseActive(phase != .background)

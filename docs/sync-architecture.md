@@ -91,17 +91,32 @@ nothing propagates, and the next sync re-pulls the shared pool from zero.
 
 ### When sync runs
 
-- **Manually**: Settings → Sync now.
+- **Manually**: header sync badge → menu → Sync Now (cloud + every paired
+  device in range), or the Sync Details sheet.
 - **Automatically** (all triggers funnel into a debounced `requestSync`,
-  which fires only when signed in, the *Auto sync on Wi-Fi* toggle is on,
-  and the network path is wifi — `NWPathMonitor` satisfied and not
-  expensive):
-  - wifi restored → 3 s debounce
-  - app foregrounded (`scenePhase == .active`) → 3 s debounce
+  which fires only when signed in, the *Auto sync* toggle is on, the
+  network path is satisfied — Wi-Fi or cellular — and the store has loaded
+  its persisted state):
+  - launch: the first `NWPathMonitor` update → immediately
+  - network restored → 3 s debounce
+  - app foregrounded (`scenePhase == .active`) → immediately, unless a
+    sync succeeded in the last 10 s (`syncOnForeground`)
   - local mutation (store posts `didMarkDirtyNotification`) → 30 s debounce,
     so a counting session settles before uploading
-  A shorter-delay request supersedes a pending longer one; nothing runs
-  while a sync is already in flight.
+  - app backgrounded with records queued → immediately, under a
+    `beginBackgroundTask` assertion (`syncOnBackground`; up to two passes,
+    cancelled cleanly if background time runs out)
+  A later request replaces a pending one; nothing runs while a sync is
+  already in flight. In Low Data Mode the first-ever sync (a full pull)
+  waits for an explicit Sync Now.
+
+Merged records are persisted before the cursor/HWM advance, so a sync
+interrupted by suspension can never record "received" for records it did
+not save. Before first unlock after a reboot, persisted state is not
+loaded (UserDefaults reads back empty) and sync does not run until it is.
+
+Sync while the app stays in the background (cloud refresh, paired peers)
+is planned in `background-sync-plan.md`.
 
 ### How a sync session works (`CloudSyncService.syncNow`)
 

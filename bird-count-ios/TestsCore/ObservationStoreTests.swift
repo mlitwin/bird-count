@@ -112,4 +112,49 @@ struct ObservationStoreTests {
         #expect(store2.cloudSyncCursor == "1782900000000")
         #expect(store2.observations.contains { $0.id == dto.id })
     }
+
+    // MARK: - Deferred load (protected data unavailable at launch)
+
+    @MainActor
+    @Test func unloadedStoreNeverOverwritesPersistedState() throws {
+        let suiteName = "deferred-load-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let original = ObservationStore(testing: false, defaults: defaults)
+        original.addObservation("amecro")
+        original.cloudSyncCursor = "123"
+        original.flushPendingPersist()
+
+        // Simulates a pre-unlock launch: state not read, then mutated.
+        let early = ObservationStore(loadNow: false, defaults: defaults)
+        #expect(!early.isLoaded)
+        early.mergeDTOs([pulledDTO()], markDirty: true)
+        early.cloudSyncCursor = "999"
+        early.flushPendingPersist()
+
+        let reloaded = ObservationStore(testing: false, defaults: defaults)
+        #expect(reloaded.observations.count == 1)
+        #expect(reloaded.observations.first?.taxonId == "amecro")
+        #expect(reloaded.cloudSyncCursor == "123")
+    }
+
+    @Test func loadIfNeededReadsPersistedStateOnce() throws {
+        let suiteName = "deferred-load-once-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let original = ObservationStore(testing: false, defaults: defaults)
+        original.addObservation("amecro")
+        original.flushPendingPersist()
+
+        let deferred = ObservationStore(loadNow: false, defaults: defaults)
+        #expect(deferred.observations.isEmpty)
+        deferred.loadIfNeeded()
+        #expect(deferred.isLoaded)
+        #expect(deferred.observations.count == 1)
+        deferred.addObservation("norcar")
+        deferred.loadIfNeeded()  // no-op: must not reload over the new record
+        #expect(deferred.observations.count == 2)
+    }
 }

@@ -147,4 +147,22 @@ struct PairedPeersStoreTests {
         #expect(!peers.isPaired(peerID))
         #expect(peers.pendingIds(for: peerID).isEmpty)
     }
+
+    // MARK: - Deferred load
+
+    @Test func unloadedStoreDoesNotPersist() {
+        let defaults = makeDefaults()
+        let original = PairedPeersStore(defaults: defaults)
+        let store = ObservationStore(testing: true)
+        original.pair(id: UUID(), displayName: "A", publicKey: Data([1]), store: store)
+
+        let early = PairedPeersStore(defaults: defaults, loadNow: false)
+        #expect(early.peers.isEmpty)
+        early.pair(id: UUID(), displayName: "B", publicKey: Data([2]), store: store)
+
+        let reloaded = PairedPeersStore(defaults: defaults)
+        #expect(reloaded.peers.map(\.displayName) == ["A"])
+        early.loadIfNeeded()
+        #expect(early.isLoaded)
+    }
 }

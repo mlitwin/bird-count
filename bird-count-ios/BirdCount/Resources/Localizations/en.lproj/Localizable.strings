@@ -220,6 +220,42 @@
 "sync.badge.syncing" = "Syncing, %d observations remaining";
 "sync.from.synced.users" = "Entirely from synced users";
 
+/* Sync status and actions (header badge menu, sync sheet) */
+"sync.now" = "Sync Now";
+"sync.details" = "Sync Details…";
+"sync.status.not.set.up" = "Sign in or pair a device to sync";
+"sync.status.syncing" = "Syncing…";
+"sync.status.failed" = "Sync failed — see details";
+"sync.status.waiting" = "%d waiting to sync";
+"sync.status.synced" = "Synced %@";
+"sync.status.up.to.date" = "Up to date";
+
+/* Sync sheet */
+"sync.panel.title" = "Sync";
+"sync.panel.cloud" = "Cloud";
+"sync.panel.account" = "Account";
+"sync.panel.apple.id" = "Apple ID";
+"sync.panel.signed.in" = "Signed in";
+"sync.panel.sign.in.with.apple" = "Sign in with Apple";
+"sync.panel.sign.out" = "Sign out";
+"sync.panel.last.sync" = "Last sync";
+"sync.panel.never" = "Never";
+"sync.panel.auto.sync" = "Auto sync";
+"sync.panel.reupload.all" = "Re-upload All";
+"sync.panel.resync.all" = "Re-sync All";
+"sync.panel.resync.all.confirm.title" = "Re-sync all data?";
+"sync.panel.resync.all.confirm.message" = "Re-queues every observation for upload to the cloud and delivery to all paired peers. Nothing is deleted; use this if devices are out of sync.";
+"sync.panel.resync" = "Re-sync";
+"sync.panel.queued" = "Queued";
+"sync.panel.nearby" = "Nearby";
+"sync.panel.away" = "Away";
+"sync.panel.offline" = "Offline";
+"sync.panel.wifi" = "Wi-Fi";
+"sync.panel.cellular" = "Cellular";
+"sync.panel.low.data.mode" = "%@ · Low Data Mode";
+"sync.panel.auto.sync.off" = "%@ · Auto sync off";
+"sync.panel.low.data.first.sync" = "Low Data Mode is on. Tap Sync Now to download cloud observations for the first time.";
+
 /* User sync status rows */
 "user.queued.for.upload" = "Queued for upload";
 "user.peer.queued" = "%d queued";
