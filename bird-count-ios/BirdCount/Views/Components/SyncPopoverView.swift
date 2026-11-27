@@ -56,10 +56,7 @@ struct SyncStatusSheet: View {
                         Task { await cloudSync.resyncAll(store: observations) }
                     }
                     for peer in pairedPeers.peers {
-                        pairedPeers.resetPending(for: peer.id, store: observations)
-                        if autoSync.presentPeerIDs.contains(peer.id) {
-                            autoSync.syncNow(peerID: peer.id)
-                        }
+                        autoSync.resync(peerID: peer.id)
                     }
                 }
                 Button(Strings.General.cancel.string, role: .cancel) {}
@@ -104,11 +101,7 @@ struct SyncStatusSheet: View {
     }
 
     private func summaryColor(_ overview: SyncOverview) -> Color {
-        switch overview.indicator {
-        case .failed: return .orange
-        case .queued: return .accentColor
-        case .none: return overview.hasTargets ? .green : Color(.secondaryLabel)
-        }
+        overview.indicator.color ?? (overview.hasTargets ? .green : Color(.secondaryLabel))
     }
 
     // MARK: - Cloud section
@@ -271,7 +264,6 @@ struct SyncStatusSheet: View {
 private struct PeerRows: View {
     let peer: PairedPeer
 
-    @Environment(ObservationStore.self) private var observations
     @Environment(PairedPeersStore.self) private var pairedPeers
     @Environment(PeerAutoSyncService.self) private var autoSync
 
@@ -317,8 +309,7 @@ private struct PeerRows: View {
 
         // Re-sync
         Button(Strings.Sync.Panel.resync.string) {
-            pairedPeers.resetPending(for: peer.id, store: observations)
-            if isPresent { autoSync.syncNow(peerID: peer.id) }
+            autoSync.resync(peerID: peer.id)
         }
         .foregroundStyle(.orange)
 

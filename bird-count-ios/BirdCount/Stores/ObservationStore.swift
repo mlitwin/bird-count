@@ -32,8 +32,6 @@ import Observation
 
     /// Max serverUpdatedAt this device has seen, as a decimal string.
     /// nil means never synced: the first sync uploads everything.
-    /// Advancing it waits for pending record writes first (see
-    /// `makeRecordsDurable`).
     public var cloudSyncCursor: String? {
         didSet {
             guard isLoaded else { return }
@@ -71,11 +69,10 @@ import Observation
     /// in one process; sharing .standard makes them clobber each other).
     private let defaults: UserDefaults
 
-    /// False until persisted state has been read. Before first unlock after
-    /// a reboot, UserDefaults reads come back empty without an error, so the
-    /// app defers `loadIfNeeded()` until protected data is available. While
-    /// unloaded nothing is written back (an empty store must never overwrite
-    /// the real one) and sync must not run (see CloudSyncService).
+    /// False until persisted state has been read. Before first unlock,
+    /// UserDefaults reads back empty, so the app defers `loadIfNeeded()`
+    /// until protected data is available. While unloaded, nothing is written
+    /// and sync does not run.
     public private(set) var isLoaded = false
 
     public init(loadNow: Bool = true, defaults: UserDefaults = .standard) {
@@ -491,7 +488,6 @@ import Observation
 
     /// Advance `serverSyncedHWM` to `value` if higher. Also advances `localObservationNumberMax`
     /// since server-received records are always a source of local numbers.
-    /// Pending record writes land first (see `makeRecordsDurable`).
     public func advanceServerSyncedHWM(to value: Int) {
         if value > serverSyncedHWM {
             makeRecordsDurable()
@@ -757,12 +753,10 @@ import Observation
         }
     }
 
-    /// Ordering invariant for sync state: records merged from a pull must be
-    /// on disk before the cursor/HWM that says they were received. The
-    /// cursor and HWMs persist synchronously while records persist on a
-    /// coalesced async path, so without this a sync that finishes as the
-    /// app suspends can save "received up to N" without the records — and
-    /// the HWM pull never asks for them again.
+    /// Called before the cursor or server HWM advances: the sync position
+    /// (persisted synchronously) must never reach disk ahead of the records
+    /// it covers (persisted on the coalesced async path), or a suspend-then-
+    /// kill loses pulled records that the HWM pull never re-requests.
     private func makeRecordsDurable() {
         if persistScheduled {
             flushPendingPersist()

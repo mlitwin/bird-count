@@ -61,11 +61,9 @@ struct PeerIdentity {
     private static let keychainAccount = "peer-identity-key"
 
     /// Load the install's identity, creating and persisting one on first use.
-    /// Only a definite "no such item" mints a new key: if the Keychain is
-    /// locked (launch before first unlock), the stored key exists but is
-    /// unreadable, so this returns a throwaway key and leaves the Keychain
-    /// alone. Paired peers reject it, so auto-sync is off for that process
-    /// rather than the pairing being lost.
+    /// If the Keychain is locked (launch before first unlock), returns an
+    /// unsaved throwaway key: paired peers reject it for this process, and
+    /// the stored identity is untouched.
     static func loadOrCreate(keychain: KeychainStore = KeychainStore(service: keychainService)) -> PeerIdentity {
         let (raw, status) = keychain.read(keychainAccount)
         if let raw, let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) {

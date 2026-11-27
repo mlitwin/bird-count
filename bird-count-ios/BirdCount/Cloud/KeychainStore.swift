@@ -38,22 +38,17 @@ struct KeychainStore {
         return (status == errSecSuccess ? result as? Data : nil, status)
     }
 
-    /// Whether data protected until first unlock (this Keychain's items, and
-    /// UserDefaults) is readable. Probes a marker item of the same class:
-    /// before first unlock after a reboot the read fails with
-    /// errSecInteractionNotAllowed instead of returning data.
+    /// Whether data protected until first unlock (these Keychain items and
+    /// UserDefaults) is readable. Probes a marker item of the same class,
+    /// which reads as errSecInteractionNotAllowed before first unlock. Any
+    /// other failure counts as available: a false "locked" would leave the
+    /// app empty.
     static func isProtectedDataAvailable() -> Bool {
         let probe = KeychainStore(service: "org.antoninus.birdcount.probe")
         let account = "protected-data-probe"
-        switch probe.read(account).status {
-        case errSecSuccess:
-            return true
-        case errSecItemNotFound:
-            probe.set(Data([1]), for: account)
-            return probe.read(account).status == errSecSuccess
-        default:
-            return false
-        }
+        let status = probe.read(account).status
+        if status == errSecItemNotFound { probe.set(Data([1]), for: account) }
+        return status != errSecInteractionNotAllowed
     }
 
     func set(_ value: Data, for account: String) {

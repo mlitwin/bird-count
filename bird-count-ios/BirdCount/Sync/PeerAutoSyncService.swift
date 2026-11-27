@@ -76,6 +76,18 @@ final class PeerAutoSyncService {
         scheduleRestart(after: 0)
     }
 
+    /// Sync now with every present peer (one restart reaches them all).
+    func syncNowWithPresentPeers() {
+        guard isRunning, !presentPeerIDs.isEmpty else { return }
+        scheduleRestart(after: 0)
+    }
+
+    /// Re-queue every record for the peer, then sync if it is present.
+    func resync(peerID: UUID) {
+        pairedPeers.resetPending(for: peerID, store: observationStore)
+        syncNow(peerID: peerID)
+    }
+
     /// Delay before rediscovering after a completed sync (both sides restart;
     /// short keeps paired devices connected-and-ready while near each other).
     static let restartAfterCompletion: TimeInterval = 5

@@ -68,9 +68,7 @@ struct SyncOverview {
         if cloudAuth.isSignedIn {
             Task { await cloudSync.syncNow(store: observations) }
         }
-        for id in autoSync.presentPeerIDs {
-            autoSync.syncNow(peerID: id)
-        }
+        autoSync.syncNowWithPresentPeers()
     }
 
     private static let formatter: RelativeDateTimeFormatter = {

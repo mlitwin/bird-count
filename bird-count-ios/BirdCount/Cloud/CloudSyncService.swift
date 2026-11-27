@@ -2,7 +2,7 @@ import Foundation
 import Network
 import UIKit
 
-/// Manual cloud sync: gather dirty records -> chunked POST /v1/sync ->
+/// Cloud sync: gather dirty records -> chunked POST /v1/sync ->
 /// LWW-apply pulled changes -> advance cursor -> clear pushed dirty ids.
 ///
 /// Cursor semantics: the server's pull is strictly-after-cursor. We rewind the
@@ -54,8 +54,7 @@ public final class CloudSyncService {
     static let minBackgroundPassTime: TimeInterval = 10
 
     private var pathMonitor: NWPathMonitor?
-    /// The first path update arrives just after launch; it starts the
-    /// launch sync immediately rather than after the restore debounce.
+    /// The first path update (just after launch) syncs without the debounce.
     private var awaitingFirstPath = true
     private var pendingSyncTask: Task<Void, Never>?
     /// The sync currently running, so callers can wait on or cancel it.
@@ -66,8 +65,22 @@ public final class CloudSyncService {
 
     public init(auth: CloudAuthService) {
         self.auth = auth
-        autoSyncEnabled = UserDefaults.standard.object(forKey: Self.autoSyncKey) as? Bool ?? true
-        lastSyncDate = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date
+        autoSyncEnabled = Self.storedAutoSyncEnabled
+        lastSyncDate = Self.storedLastSyncDate
+    }
+
+    /// Read persisted preferences.
+    public func reload() {
+        autoSyncEnabled = Self.storedAutoSyncEnabled
+        lastSyncDate = Self.storedLastSyncDate
+    }
+
+    private static var storedAutoSyncEnabled: Bool {
+        UserDefaults.standard.object(forKey: autoSyncKey) as? Bool ?? true
+    }
+
+    private static var storedLastSyncDate: Date? {
+        UserDefaults.standard.object(forKey: lastSyncKey) as? Date
     }
 
     /// Stable per-install id sent as clientId on sync requests.
@@ -85,10 +98,9 @@ public final class CloudSyncService {
 
     // MARK: Auto sync
 
-    /// Start the auto-sync triggers: network restoration (NWPathMonitor; the
-    /// first update doubles as the launch sync) and local mutations (store
-    /// notification, long debounce). The app's scenePhase observer calls
-    /// syncOnForeground / syncOnBackground.
+    /// Start the auto-sync triggers: network path changes (the first update
+    /// is the launch sync) and local mutations. The app's scenePhase observer
+    /// calls syncOnForeground / syncOnBackground.
     public func activateAutoSync(store: ObservationStore) {
         guard autoSyncStore == nil else { return }
         autoSyncStore = store
@@ -143,10 +155,10 @@ public final class CloudSyncService {
         requestSync(after: 0)
     }
 
-    /// App backgrounded: push anything queued before iOS suspends the app
-    /// (~30s grace), instead of leaving it for the mutation debounce, which
-    /// would never fire while suspended. Synchronous so the assertion is
-    /// held before the scene-phase handler returns.
+    /// App backgrounded: push queued records within the ~30 s before iOS
+    /// suspends the app (a pending mutation debounce would not fire).
+    /// Synchronous so the assertion is held before the scene-phase handler
+    /// returns.
     public func syncOnBackground() {
         guard let store = autoSyncStore, canAutoSync(store: store), !store.dirtyIds.isEmpty,
               backgroundFlushTask == nil else { return }
@@ -169,14 +181,14 @@ public final class CloudSyncService {
                       UIApplication.shared.backgroundTimeRemaining > Self.minBackgroundPassTime
                 else { break }
                 await self.syncNow(store: store)
+                if case .failure = self.state { break }
             }
             store.flushPendingPersist()
         }
     }
 
-    /// Gate for every automatic trigger. Any network is fine (deltas are a
-    /// few KB) except that in Low Data Mode the first-ever sync — a full
-    /// pull of the shared pool — waits for an explicit Sync Now.
+    /// Gate for every automatic trigger. Any network will do, except that in
+    /// Low Data Mode the first-ever sync (a full pull) waits for Sync Now.
     private func canAutoSync(store: ObservationStore) -> Bool {
         guard autoSyncEnabled, auth.isSignedIn, isOnline, store.isLoaded else { return false }
         if isConstrained && store.cloudSyncCursor == nil { return false }
@@ -202,9 +214,8 @@ public final class CloudSyncService {
         guard store.isLoaded, !isSyncing else { return }
         state = .syncing(Strings.Cloud.preparing.string)
 
-        // Keep the process alive if the user backgrounds the app mid-sync
-        // (~30s grace); on expiry the sync is cancelled. An interrupted sync
-        // is safe regardless — dirty ids clear only on server ack.
+        // Finish if the app is backgrounded mid-sync; on expiry, cancel.
+        // Interruption is safe: dirty ids clear only on server ack.
         let assertion = BackgroundAssertion(name: "CloudSync") { [weak self] in
             self?.inFlight?.cancel()
         }
@@ -301,8 +312,7 @@ public final class CloudSyncService {
             state = .idle
         } catch {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                // Background time ran out. Nothing is lost (dirty ids clear
-                // only on ack); the next sync picks up where this one stopped.
+                // Background time ran out; the next sync resumes.
                 state = .idle
             } else if !auth.isSignedIn {
                 // A failed token refresh signs the user out (see

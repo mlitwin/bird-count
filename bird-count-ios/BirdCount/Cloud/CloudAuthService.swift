@@ -39,6 +39,11 @@ public final class CloudAuthService: NSObject {
 
     override public init() {
         super.init()
+        reload()
+    }
+
+    /// Read sign-in state from the Keychain.
+    public func reload() {
         isSignedIn = keychain.string(for: Key.refreshToken) != nil
         accountEmail = Self.emailClaim(fromIdToken: keychain.string(for: Key.idToken))
     }

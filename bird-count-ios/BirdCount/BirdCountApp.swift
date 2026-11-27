@@ -22,9 +22,8 @@ struct BirdCountApp: App {
         let sync = CloudSyncService(auth: auth)
         _cloudSync = State(initialValue: sync)
 
-        // Before first unlock after a reboot (e.g. a prewarm launch),
-        // persisted state reads back empty; loading it then, and writing it
-        // back, would wipe the real data. Defer until it is readable.
+        // Before first unlock (e.g. a prewarm launch after reboot), persisted
+        // state reads back empty; writing that back would wipe real data.
         let canLoad = KeychainStore.isProtectedDataAvailable()
         let observations = ObservationStore(loadNow: canLoad)
         let settings = SettingsStore()
@@ -38,8 +37,8 @@ struct BirdCountApp: App {
             pairedPeers: paired
         ))
 
-        // Wired here rather than in a view's onAppear so a launch that never
-        // shows a window still queues records for peers and the cloud.
+        // Wired at launch, not in a view: a launch that never shows a window
+        // must still queue records for peers and the cloud.
         observations.setSettingsStore(settings)
         sync.activateAutoSync(store: observations)
         paired.activate(store: observations)
@@ -51,6 +50,14 @@ struct BirdCountApp: App {
                 queue: .main
             ) { _ in
                 MainActor.assumeIsolated {
+                    if let observer = Self.protectedDataObserver {
+                        NotificationCenter.default.removeObserver(observer)
+                        Self.protectedDataObserver = nil
+                    }
+                    // Everything read during the locked launch saw empty state.
+                    settings.reload()
+                    auth.reload()
+                    sync.reload()
                     observations.loadIfNeeded()
                     paired.loadIfNeeded()
                     sync.syncOnForeground()
@@ -81,14 +88,12 @@ struct BirdCountApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        // Cold launch is covered by the first network path
-                        // update; this covers returning from background.
+                        // Resume; the cold launch syncs on the first path update.
                         cloudSync.syncOnForeground()
                         dateRangeStore.refreshIfNeeded()
                     }
                     if phase == .background {
-                        // Persists are coalesced/async; make sure any pending
-                        // one lands before the app can be suspended, then
+                        // Land the coalesced persist before suspension, then
                         // push queued records while background time remains.
                         observationStore.flushPendingPersist()
                         cloudSync.syncOnBackground()

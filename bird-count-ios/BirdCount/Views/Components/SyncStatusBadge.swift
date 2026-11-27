@@ -64,7 +64,7 @@ struct SyncStatusBadge: View {
         .background(Circle().fill(Color(.secondarySystemBackground)))
         .foregroundStyle(.secondary)
         .overlay(alignment: .topTrailing) {
-            if !overview.isActive, let color = dotColor(overview.indicator) {
+            if !overview.isActive, let color = overview.indicator.color {
                 Circle()
                     .fill(color)
                     .frame(width: 9, height: 9)
@@ -73,19 +73,22 @@ struct SyncStatusBadge: View {
         }
     }
 
-    private func dotColor(_ indicator: SyncOverview.Indicator) -> Color? {
-        switch indicator {
-        case .none: return nil
-        case .queued: return .accentColor
-        case .failed: return .orange
-        }
-    }
-
     private func accessibilityText(_ overview: SyncOverview) -> String {
         if overview.isActive {
             return String(format: Strings.Sync.badgeSyncing.string, overview.queuedCount)
         }
         return overview.statusLine()
+    }
+}
+
+extension SyncOverview.Indicator {
+    /// Status dot color; nil when there is nothing to flag.
+    var color: Color? {
+        switch self {
+        case .none: return nil
+        case .queued: return .accentColor
+        case .failed: return .orange
+        }
     }
 }
 

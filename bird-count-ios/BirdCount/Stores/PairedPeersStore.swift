@@ -34,9 +34,8 @@ public final class PairedPeersStore {
     private static let storageKey = "PairedPeers_v1"
     private var changeObserver: NSObjectProtocol?
 
-    /// False until persisted peers have been read; see
-    /// `ObservationStore.isLoaded` for why loading can be deferred. While
-    /// unloaded, nothing is written back.
+    /// False until persisted peers have been read (see
+    /// `ObservationStore.isLoaded`). While unloaded, nothing is written.
     public private(set) var isLoaded = false
 
     public init(defaults: UserDefaults = .standard, loadNow: Bool = true) {

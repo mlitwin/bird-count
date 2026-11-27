@@ -16,6 +16,12 @@ import Observation
     var loginEmail: String = "" { didSet { persistIfReady() } }
 
     init() {
+        reload()
+    }
+
+    /// Read persisted settings.
+    func reload() {
+        initializing = true
         let defaults = UserDefaults.standard
         if let raw = defaults.string(forKey: Self.key("selectedChecklistId")), !raw.isEmpty { selectedChecklistId = raw }
         if defaults.object(forKey: Self.key("minCommonness")) != nil { minCommonness = defaults.integer(forKey: Self.key("minCommonness")) }
