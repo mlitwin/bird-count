@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import BirdCountCore
 
+/// Serialized: each test registers its store in the global
+/// `ObservationStoreProxy.shared`, which search reads.
+@Suite(.serialized)
 struct TaxonomyStoreTests {
     @Test
     func searchOrdersByCommonnessAscending() throws {
