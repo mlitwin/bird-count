@@ -1,10 +1,12 @@
-Changes since v1.0.54-87:
+Changes since v1.0.55-88:
 
-• 4660e74 build
-• 03a9dac Fix lost species-row pulses; pulse rows on sync merges
-• c869cd4 Close pull ordering race: single-phase numbering + settle horizon
-• 83a2ddb CI: bump actions to Node 24 majors (checkout v7, setup-node v7, configure-aws-credentials v6, setup-terraform v4)
-• 088a278 CI: drop one-time targeted apply now that dev and prod are migrated
-• 5af050f CI: apply module.api before the full apply for the seq migration
-• 439cdd2 Move observationNumber counter from ElastiCache Valkey to DynamoDB
-• 3efa107 build
+• f9580ba Untrack BirdCountCore.xcscheme
+• f76a688 Species row feedback: local vs remote cue, observer icon, no reflow
+• c7a595b Serialize TaxonomyStoreTests
+• 5b293e7 Run scroll regression UI tests only on their pinned device
+• 15b6c70 Stop tracking BirdCountCore.xcscheme
+• 33bc640 Sync review follow-ups: unlock probe, locked-launch reload, DRY
+• 46f639c Localize cloud sync progress and error messages
+• e863d03 Sync on open and close, any network; sync badge menu
+• 7b2dafe Persist merged records before advancing the sync cursor/HWM
+• b0348ed update fastlane
