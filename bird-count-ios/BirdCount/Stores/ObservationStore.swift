@@ -32,8 +32,13 @@ import Observation
 
     /// Max serverUpdatedAt this device has seen, as a decimal string.
     /// nil means never synced: the first sync uploads everything.
+    /// Advancing it waits for pending record writes first (see
+    /// `makeRecordsDurable`).
     public var cloudSyncCursor: String? {
-        didSet { defaults.set(cloudSyncCursor, forKey: cursorKey) }
+        didSet {
+            if !isLoading && cloudSyncCursor != oldValue { makeRecordsDurable() }
+            defaults.set(cloudSyncCursor, forKey: cursorKey)
+        }
     }
 
     /// Highest observationNumber confirmed received from the server via ordered pull.
@@ -470,8 +475,12 @@ import Observation
 
     /// Advance `serverSyncedHWM` to `value` if higher. Also advances `localObservationNumberMax`
     /// since server-received records are always a source of local numbers.
+    /// Pending record writes land first (see `makeRecordsDurable`).
     public func advanceServerSyncedHWM(to value: Int) {
-        if value > serverSyncedHWM { serverSyncedHWM = value }
+        if value > serverSyncedHWM {
+            makeRecordsDurable()
+            serverSyncedHWM = value
+        }
         if value > localObservationNumberMax { localObservationNumberMax = value }
     }
 
@@ -698,6 +707,7 @@ import Observation
     /// attach its location), so persists are coalesced to one per runloop tick
     /// and the encode runs off the main thread on a value snapshot.
     private var persistScheduled = false
+    private var isLoading = false
     private static let persistQueue = DispatchQueue(label: "ObservationStorePersist", qos: .utility)
 
     private func persist() {
@@ -730,6 +740,21 @@ import Observation
         }
     }
 
+    /// Ordering invariant for sync state: records merged from a pull must be
+    /// on disk before the cursor/HWM that says they were received. The
+    /// cursor and HWMs persist synchronously while records persist on a
+    /// coalesced async path, so without this a sync that finishes as the
+    /// app suspends can save "received up to N" without the records — and
+    /// the HWM pull never asks for them again.
+    private func makeRecordsDurable() {
+        if persistScheduled {
+            flushPendingPersist()
+        } else {
+            // Drain an encode already handed to the persist queue.
+            Self.persistQueue.sync {}
+        }
+    }
+
     private static func write(_ snapshot: [ObservationRecord], to defaults: UserDefaults, key: String) {
         do {
             let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
@@ -739,6 +764,8 @@ import Observation
     }
 
     private func load() {
+        isLoading = true
+        defer { isLoading = false }
         if let data = defaults.data(forKey: persistenceKey) {
             do { let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601; observations = try decoder.decode([ObservationRecord].self, from: data) } catch { observations = [] }
         }

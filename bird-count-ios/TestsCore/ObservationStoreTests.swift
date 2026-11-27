@@ -65,4 +65,51 @@ struct ObservationStoreTests {
         #expect(store2.serverSyncedHWM == 77)
         #expect(store2.localObservationNumberMax == 99)
     }
+
+    // MARK: - Save order (records durable before sync position)
+
+    private func pulledDTO() -> ObservationRecordDTO {
+        let end = Date(timeIntervalSince1970: 1_782_900_000)
+        return ObservationRecordDTO(
+            id: UUID(), parentId: nil, taxonId: "amecro",
+            begin: end, end: end, count: 1,
+            location: nil, observer: "test", status: .completed,
+            updatedAt: end
+        )
+    }
+
+    /// MainActor: the coalesced persist hops through main, so the main
+    /// runloop cannot turn between the merge and the "relaunch" below —
+    /// only the ordering guarantee can make the record land.
+    @MainActor
+    @Test func hwmAdvanceMakesMergedRecordsDurable() throws {
+        let suiteName = "save-order-hwm-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store1 = ObservationStore(testing: false, defaults: defaults)
+        let dto = pulledDTO()
+        store1.mergeDTOs([dto], markDirty: false)
+        store1.advanceServerSyncedHWM(to: 5)
+
+        let store2 = ObservationStore(testing: false, defaults: defaults)
+        #expect(store2.serverSyncedHWM == 5)
+        #expect(store2.observations.contains { $0.id == dto.id })
+    }
+
+    @MainActor
+    @Test func cursorAdvanceMakesMergedRecordsDurable() throws {
+        let suiteName = "save-order-cursor-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store1 = ObservationStore(testing: false, defaults: defaults)
+        let dto = pulledDTO()
+        store1.mergeDTOs([dto], markDirty: false)
+        store1.cloudSyncCursor = "1782900000000"
+
+        let store2 = ObservationStore(testing: false, defaults: defaults)
+        #expect(store2.cloudSyncCursor == "1782900000000")
+        #expect(store2.observations.contains { $0.id == dto.id })
+    }
 }
