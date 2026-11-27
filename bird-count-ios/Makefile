@@ -56,6 +56,8 @@ analyze-bundle:
 
 # Build and run tests for the app
 # Example: make test SIMULATOR="iPhone 16"
+# ScrollRegressionTests depend on screen width and are only valid on their
+# pinned device; they run in test-scroll, not here.
 test-app:
 	@echo "📱 Running app tests on $(SIMULATOR)..."
 	@RESULT_PATH="./build/TestResults-App-$$(date +%Y%m%d-%H%M%S).xcresult"; \
@@ -65,6 +67,7 @@ test-app:
 		-configuration "$(CONFIGURATION)" \
 		-destination "$(DEST)" \
 		-resultBundlePath "$$RESULT_PATH" \
+		-skip-testing:BirdCountUITests/ScrollRegressionTests \
 		test && \
 	echo "✅ App tests PASSED" || \
 	(echo "❌ App tests FAILED - Analyzing results..."; \
