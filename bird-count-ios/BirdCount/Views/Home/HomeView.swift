@@ -52,14 +52,11 @@ struct HomeView: View {
         ObservationStoreCache.countsInRange(dateRangeStore.dateRange, from: observations.observations)
     }
 
-    private var syncAttributions: [String: ObserverAttribution] {
+    private var attributions: [String: ObserverAttribution] {
         ObservationStoreCache.observersByTaxon(
             in: dateRangeStore.dateRange,
             from: observations.observations
-        ).compactMapValues { observers in
-            let attribution = ObserverAttribution(observers: observers, currentObserver: settings.loginEmail)
-            return attribution == .mine ? nil : attribution
-        }
+        ).mapValues { ObserverAttribution(observers: $0, currentObserver: settings.loginEmail) }
     }
 
     private var taxaWithEntriesIds: Set<String> {
@@ -247,7 +244,7 @@ struct HomeView: View {
             SpeciesListView(
                 taxa: filtered,
                 counts: filteredCounts,
-                syncAttributions: syncAttributions,
+                attributions: attributions,
                 undoableTaxonIds: undoableTaxonIds,
                 detailsTaxonIds: taxaWithEntriesIds,
                 scrollToBottomSignal: scrollToBottomSignal,

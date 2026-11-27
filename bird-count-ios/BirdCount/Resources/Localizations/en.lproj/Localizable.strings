@@ -219,6 +219,8 @@
 "sync.badge.queued" = "%d observations waiting to sync";
 "sync.badge.syncing" = "Syncing, %d observations remaining";
 "sync.from.synced.users" = "Entirely from synced users";
+"sync.observer.mine" = "Your observations";
+"sync.observer.one.other" = "From one synced user";
 
 /* Sync status and actions (header badge menu, sync sheet) */
 "sync.now" = "Sync Now";

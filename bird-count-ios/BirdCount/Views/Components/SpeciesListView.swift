@@ -3,7 +3,7 @@ import SwiftUI
 private struct SpeciesListContent: View {
     let taxa: [Taxon]
     let counts: [String: Int]
-    let syncAttributions: [String: ObserverAttribution]
+    let attributions: [String: ObserverAttribution]
     let undoableTaxonIds: Set<String>
     /// When non-nil, Details is only shown for taxa whose ID is in this set.
     let detailsTaxonIds: Set<String>?
@@ -19,7 +19,7 @@ private struct SpeciesListContent: View {
                 SpeciesRow(
                     taxon: taxon,
                     count: counts[taxon.id] ?? 0,
-                    attribution: syncAttributions[taxon.id],
+                    attribution: attributions[taxon.id],
                     onTap: onTap,
                     onQuickAdd: onQuickAdd,
                     onDetails: (detailsAllowed && onDetails != nil) ? onDetails : nil,
@@ -38,7 +38,7 @@ struct SpeciesListView: View {
 
     let taxa: [Taxon]
     let counts: [String: Int]
-    let syncAttributions: [String: ObserverAttribution]
+    let attributions: [String: ObserverAttribution]
     /// Taxon IDs for which the Undo button should be shown (computed by caller)
     let undoableTaxonIds: Set<String>
     /// When non-nil, Details is only shown for taxa whose ID is in this set.
@@ -55,7 +55,7 @@ struct SpeciesListView: View {
     init(
         taxa: [Taxon],
         counts: [String: Int] = [:],
-        syncAttributions: [String: ObserverAttribution] = [:],
+        attributions: [String: ObserverAttribution] = [:],
         undoableTaxonIds: Set<String> = [],
         detailsTaxonIds: Set<String>? = nil,
         scrollToBottomSignal: Int = 0,
@@ -67,7 +67,7 @@ struct SpeciesListView: View {
     ) {
         self.taxa = taxa
         self.counts = counts
-        self.syncAttributions = syncAttributions
+        self.attributions = attributions
         self.undoableTaxonIds = undoableTaxonIds
         self.detailsTaxonIds = detailsTaxonIds
         self.scrollToBottomSignal = scrollToBottomSignal
@@ -88,7 +88,7 @@ struct SpeciesListView: View {
                 SpeciesListContent(
                     taxa: taxa,
                     counts: counts,
-                    syncAttributions: syncAttributions,
+                    attributions: attributions,
                     undoableTaxonIds: undoableTaxonIds,
                     detailsTaxonIds: detailsTaxonIds,
                     onTap: onTap,
@@ -104,7 +104,7 @@ struct SpeciesListView: View {
                 SpeciesListContent(
                     taxa: taxa,
                     counts: counts,
-                    syncAttributions: syncAttributions,
+                    attributions: attributions,
                     undoableTaxonIds: undoableTaxonIds,
                     detailsTaxonIds: detailsTaxonIds,
                     onTap: onTap,

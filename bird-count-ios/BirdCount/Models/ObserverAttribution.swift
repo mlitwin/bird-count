@@ -1,13 +1,12 @@
 import Foundation
 
 /// Who contributed the observations behind a row or count, for the person
-/// badge next to counts.
+/// icon next to counts.
 ///
-/// Badge rule: the person count is the number of people involved (capped at
-/// three), FILLED when the current user's observations are in the mix and
-/// OUTLINE when the data is entirely from synced users.
+/// Icon rule: one figure for one person, two for several; FILLED when the
+/// current user is among them, OUTLINE when not.
 public enum ObserverAttribution: Equatable {
-    /// Only the current user's observations — no badge.
+    /// Only the current user's observations.
     case mine
     /// Entirely other users' observations.
     case others(count: Int)
@@ -25,20 +24,16 @@ public enum ObserverAttribution: Equatable {
         }
     }
 
-    /// SF Symbol for the badge; nil when no badge should show.
-    public var symbolName: String? {
+    public var symbolName: String {
         switch self {
-        case .mine:
-            return nil
-        case .others(let count):
-            return count >= 3 ? "person.3" : (count == 2 ? "person.2" : "person")
-        case .mixed(let othersCount):
-            return othersCount >= 2 ? "person.3.fill" : "person.2.fill"
+        case .mine: return "person.fill"
+        case .others(let count): return count == 1 ? "person" : "person.2"
+        case .mixed: return "person.2.fill"
         }
     }
 
     public var includesCurrentUser: Bool {
-        if case .mixed = self { return true }
-        return false
+        if case .others = self { return false }
+        return true
     }
 }

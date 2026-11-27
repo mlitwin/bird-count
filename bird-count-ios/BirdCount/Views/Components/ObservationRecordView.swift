@@ -17,16 +17,7 @@ struct ObservationRecordView: View {
                         .foregroundStyle(.primary.opacity(0.8))
                 }
                 Spacer()
-                if let symbol = attribution.symbolName {
-                    Image(systemName: symbol)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(
-                            attribution.includesCurrentUser
-                                ? Strings.Sync.includesSynced.string
-                                : Strings.Sync.fromSyncedUsers.string
-                        )
-                }
+                ObserverIcon(attribution: attribution)
                 CountBadge(count: totalCount)
                     .accessibilityLabel("Count \(totalCount)")
             }

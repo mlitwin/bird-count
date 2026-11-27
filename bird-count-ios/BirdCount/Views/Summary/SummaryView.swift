@@ -26,14 +26,11 @@ struct SummaryView: View {
         .sorted { $0.order < $1.order }
     }
 
-    private var syncAttributions: [String: ObserverAttribution] {
+    private var attributions: [String: ObserverAttribution] {
         ObservationStoreCache.observersByTaxon(
             in: dateRangeStore.dateRange,
             from: observations.observations
-        ).compactMapValues { observers in
-            let attribution = ObserverAttribution(observers: observers, currentObserver: settings.loginEmail)
-            return attribution == .mine ? nil : attribution
-        }
+        ).mapValues { ObserverAttribution(observers: $0, currentObserver: settings.loginEmail) }
     }
 
     var body: some View {
@@ -63,7 +60,10 @@ struct SummaryView: View {
                     taxon: taxon,
                     begin: dateRangeStore.dateRange.begin,
                     end: dateRangeStore.dateRange.end,
-                    onDone: { selectedTaxon = nil }
+                    onDone: { selectedTaxon = nil },
+                    onCommitted: { didAdd in
+                        if didAdd { pulseState.trigger(speciesId: taxon.id) }
+                    }
                 )
             }
             .environment(pulseState)
@@ -103,7 +103,7 @@ struct SummaryView: View {
             SpeciesListView(
                 taxa: taxa,
                 counts: filteredCounts,
-                syncAttributions: syncAttributions,
+                attributions: attributions,
                 bottomAnchored: false,
                 onDetails: { taxon in speciesLogTaxon = taxon },
                 onTap: { taxon in selectedTaxon = taxon },

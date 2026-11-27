@@ -31,17 +31,14 @@ struct SyncedObserverIndicatorTests {
         func attribution(_ observers: Set<String>) -> ObserverAttribution {
             ObserverAttribution(observers: observers, currentObserver: me)
         }
-        // Mine only: no badge.
-        #expect(attribution([me]).symbolName == nil)
-        // Filled = current user in the mix; person count grows with others.
+        // Filled = current user among the observers; two figures = several.
+        #expect(attribution([me]).symbolName == "person.fill")
         #expect(attribution([me, "a"]).symbolName == "person.2.fill")
-        #expect(attribution([me, "a", "b"]).symbolName == "person.3.fill")
-        #expect(attribution([me, "a", "b", "c"]).symbolName == "person.3.fill")
+        #expect(attribution([me, "a", "b"]).symbolName == "person.2.fill")
         // Outline = entirely synced users.
         #expect(attribution(["a"]).symbolName == "person")
         #expect(attribution(["a", "b"]).symbolName == "person.2")
-        #expect(attribution(["a", "b", "c"]).symbolName == "person.3")
-        #expect(attribution(["a", "b", "c", "d"]).symbolName == "person.3")
+        #expect(attribution(["a", "b", "c"]).symbolName == "person.2")
     }
 
     @Test
@@ -49,7 +46,7 @@ struct SyncedObserverIndicatorTests {
         let me = "me@example.com"
         #expect(ObserverAttribution(observers: [me, "a"], currentObserver: me).includesCurrentUser)
         #expect(!ObserverAttribution(observers: ["a"], currentObserver: me).includesCurrentUser)
-        #expect(!ObserverAttribution(observers: [me], currentObserver: me).includesCurrentUser)
+        #expect(ObserverAttribution(observers: [me], currentObserver: me).includesCurrentUser)
     }
 
     // MARK: - Record observer collection

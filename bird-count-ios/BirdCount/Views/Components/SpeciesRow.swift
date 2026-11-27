@@ -1,60 +1,79 @@
 import SwiftUI
 import Observation
 
-/// Shared observable state for the species-row pulse animation.
+/// Shared observable state for species-row feedback animations.
 /// Injected via environment so only SpeciesRow re-renders on animation changes,
 /// not SpeciesListView, SpeciesListContent, or BottomAnchoredScrollView.
 @Observable final class PulseAnimationState {
-    /// Fade-in, then a hold at full intensity, then fade-out — timings shared
-    /// with SpeciesRow's `isPulsing` animation below so the visual and the
-    /// clear-timer stay in sync. Previously fade-out began immediately after
-    /// fade-in with no hold, so the highlight was only ever at full intensity
-    /// for an instant — reported as "less prominent" on-device than on
-    /// Simulator (see docs/live-sim-bug-findings.md #3; same color/opacity on
-    /// both, but device screens (True Tone, ambient dimming) need a longer
-    /// look at peak intensity to register).
-    static let fadeInDuration: Double = 0.3
-    static let holdDuration: Double = 0.6
-    static let fadeOutDuration: Double = 1.7
-    static let totalDuration: Double = fadeInDuration + holdDuration + fadeOutDuration
-
-    /// Start time of each active pulse, keyed by species id. Rows read this
-    /// as *state*, not as an edge: a row created after the trigger (the list's
-    /// `.id` teardown on filter clear, or a LazyVStack row materialized late)
-    /// still sees its pulse and runs the remainder of it. The start time also
-    /// changes on every trigger, so re-adding a species that is still pulsing
-    /// restarts its pulse. Several species can pulse at once (sync merges).
-    private(set) var pulseStarts: [String: Date] = [:]
-
-    @MainActor func trigger(speciesId: String) {
-        trigger(speciesIds: [speciesId])
+    enum Kind: Equatable {
+        /// Confirms the user's own add: full-row green pulse.
+        case local
+        /// A merge changed the count: brief accent highlight on the badge only.
+        case remote
     }
 
-    @MainActor func trigger(speciesIds: some Collection<String>) {
-        guard !speciesIds.isEmpty else { return }
-        let start = Date()
-        let ids = Set(speciesIds)
+    struct Pulse: Equatable {
+        let start: Date
+        let kind: Kind
+    }
+
+    /// Fade-in, a hold at full intensity (so it registers on device screens),
+    /// then fade-out.
+    struct Timing {
+        let fadeIn: Double
+        let hold: Double
+        let fadeOut: Double
+        var total: Double { fadeIn + hold + fadeOut }
+    }
+
+    static func timing(_ kind: Kind) -> Timing {
+        switch kind {
+        case .local: return Timing(fadeIn: 0.3, hold: 0.6, fadeOut: 1.7)
+        case .remote: return Timing(fadeIn: 0.2, hold: 0.3, fadeOut: 0.7)
+        }
+    }
+
+    /// Active pulse per species id. Rows read this as *state*, not as an
+    /// edge: a row created after the trigger (the list's `.id` teardown on
+    /// filter clear, or a LazyVStack row materialized late) still sees its
+    /// pulse and runs the remainder of it. The start changes on every
+    /// trigger, so re-adding a species that is still pulsing restarts it.
+    private(set) var pulses: [String: Pulse] = [:]
+
+    @MainActor func trigger(speciesId: String, kind: Kind = .local) {
+        trigger(speciesIds: [speciesId], kind: kind)
+    }
+
+    @MainActor func trigger(speciesIds: some Collection<String>, kind: Kind = .local) {
+        let pulse = Pulse(start: Date(), kind: kind)
         // One assignment: each mutation of an observed property notifies
         // every row.
-        var updated = pulseStarts
-        for id in ids { updated[id] = start }
-        pulseStarts = updated
+        var updated = pulses
+        var ids: Set<String> = []
+        for id in speciesIds {
+            // A remote change never replaces a running local confirmation.
+            if kind == .remote, updated[id]?.kind == .local { continue }
+            updated[id] = pulse
+            ids.insert(id)
+        }
+        guard !ids.isEmpty else { return }
+        pulses = updated
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(Self.totalDuration))
+            try? await Task.sleep(for: .seconds(Self.timing(kind).total))
             guard let self else { return }
             // Only expire entries from this trigger; a later re-trigger of the
-            // same species has a newer start and keeps pulsing.
-            let remaining = pulseStarts.filter { !(ids.contains($0.key) && $0.value == start) }
-            if remaining.count != pulseStarts.count { pulseStarts = remaining }
+            // same species has a newer pulse and keeps running.
+            let remaining = pulses.filter { !(ids.contains($0.key) && $0.value == pulse) }
+            if remaining.count != pulses.count { pulses = remaining }
         }
     }
 }
 
 extension View {
-    /// Pulse the rows of species that gained records from a merge (cloud
-    /// pull, P2P, import) within `dateRange`. Unlike a local add, this
-    /// doesn't clear the filter or scroll — a background sync shouldn't move
-    /// the list under the user.
+    /// Highlight the counts of species that gained records from a merge
+    /// (cloud pull, P2P, import) within `dateRange`. Unlike a local add,
+    /// this doesn't clear the filter or scroll — a background sync shouldn't
+    /// move the list under the user.
     ///
     /// `shownTaxonIds` is read when the merge arrives (after the store has
     /// applied it), and only those species pulse. Rows pick up a pulse that
@@ -78,7 +97,7 @@ extension View {
             guard !inRange.isEmpty else { return }
             let taxonIds = inRange.intersection(shownTaxonIds())
             DiagnosticsLog.log(.animation, "merge pulse: \(taxonIds.count) of \(inRange.count) in-range taxa shown, from \(records.count) records")
-            pulseState.trigger(speciesIds: taxonIds)
+            pulseState.trigger(speciesIds: taxonIds, kind: .remote)
         }
     }
 }
@@ -95,8 +114,7 @@ extension View {
 struct SpeciesRow: View {
     let taxon: Taxon
     let count: Int
-    /// Who contributed to this count, when synced users are involved
-    /// (nil = only the current user's observations — no badge).
+    /// Who contributed to this count (nil when there are no observations).
     var attribution: ObserverAttribution? = nil
     /// Tap: add a new observation for this species
     let onTap: (Taxon) -> Void
@@ -109,13 +127,14 @@ struct SpeciesRow: View {
 
     @Environment(PulseAnimationState.self) private var pulseState
     @Environment(RevealCoordinator.self) private var revealCoordinator
-    @State private var isPulsing = false
-    /// Animation for the next `isPulsing` change, applied only to the
-    /// highlight shapes via `.animation(_:value:)`. Never `withAnimation`
-    /// here: the pulse starts in the same update as the add's list re-sort,
-    /// and a `withAnimation` transaction leaks into that layout — the list's
-    /// contentSize then animates and the bottom anchor creeps (see
-    /// docs/live-sim-bug-findings.md #1).
+    /// The pulse currently shown, nil when idle.
+    @State private var activeKind: PulseAnimationState.Kind? = nil
+    /// Animation for the next `activeKind` change, applied only to the
+    /// highlight shapes and badge via `.animation(_:value:)`. Never
+    /// `withAnimation` here: the pulse starts in the same update as the
+    /// add's list re-sort, and a `withAnimation` transaction leaks into that
+    /// layout — the list's contentSize then animates and the bottom anchor
+    /// creeps.
     @State private var pulseAnimation: Animation? = nil
     /// Schedules this row's fade-out; cancelled when a new pulse starts so a
     /// stale fade-out can't cut the new one short.
@@ -128,9 +147,11 @@ struct SpeciesRow: View {
     private let rightSwipeThreshold: CGFloat = 72
     private var leftRevealWidth: CGFloat { onUndo != nil ? 160 : 80 }
 
-    private var pulseStart: Date? {
-        pulseState.pulseStarts[taxon.id]
+    private var pulse: PulseAnimationState.Pulse? {
+        pulseState.pulses[taxon.id]
     }
+
+    private var isLocalPulse: Bool { activeKind == .local }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -272,35 +293,35 @@ struct SpeciesRow: View {
             }
             // `initial: true` so a row created mid-pulse (rebuilt or lazily
             // materialized) picks it up instead of waiting for a change.
-            .onChange(of: pulseStart, initial: true) { _, newValue in
-                runPulse(startedAt: newValue)
+            .onChange(of: pulse, initial: true) { _, newValue in
+                runPulse(newValue)
             }
 
             Divider()
         }
     }
 
-    /// Runs whatever remains of the pulse that began at `start`: fade in (the
-    /// part not yet elapsed), hold, then fade out. A nil start is ignored —
-    /// the store clears an entry when its pulse is over, by which time this
-    /// row's own fade-out has run. A row that first sees a pulse already in
-    /// its fade-out phase skips it rather than flashing in and out at once.
-    private func runPulse(startedAt start: Date?) {
-        guard let start else { return }
-        let elapsed = Date().timeIntervalSince(start)
-        let fadeIn = PulseAnimationState.fadeInDuration
-        let holdEnd = fadeIn + PulseAnimationState.holdDuration
+    /// Runs whatever remains of `pulse`: fade in (the part not yet elapsed),
+    /// hold, then fade out. A nil pulse is ignored — the state clears an
+    /// entry when its pulse is over, by which time this row's own fade-out
+    /// has run. A row that first sees a pulse already in its fade-out phase
+    /// skips it rather than flashing in and out at once.
+    private func runPulse(_ pulse: PulseAnimationState.Pulse?) {
+        guard let pulse else { return }
+        let timing = PulseAnimationState.timing(pulse.kind)
+        let elapsed = Date().timeIntervalSince(pulse.start)
+        let holdEnd = timing.fadeIn + timing.hold
         guard elapsed < holdEnd else { return }
-        DiagnosticsLog.log(.animation, "[\(taxon.id)] pulse start (elapsed \(elapsed))")
+        DiagnosticsLog.log(.animation, "[\(taxon.id)] \(pulse.kind) pulse start (elapsed \(elapsed))")
         pulseTask?.cancel()
-        pulseAnimation = elapsed < fadeIn ? .easeIn(duration: fadeIn - elapsed) : nil
-        isPulsing = true
+        pulseAnimation = elapsed < timing.fadeIn ? .easeIn(duration: timing.fadeIn - elapsed) : nil
+        activeKind = pulse.kind
         pulseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(holdEnd - elapsed))
             guard !Task.isCancelled else { return }
             DiagnosticsLog.log(.animation, "[\(taxon.id)] pulse fade-out begin")
-            pulseAnimation = .easeOut(duration: PulseAnimationState.fadeOutDuration)
-            isPulsing = false
+            pulseAnimation = .easeOut(duration: timing.fadeOut)
+            activeKind = nil
         }
     }
 
@@ -318,41 +339,35 @@ struct SpeciesRow: View {
         revealCoordinator.closeAll()
     }
 
+    /// The icon slot and count badge are always laid out (hidden at count
+    /// 0) so a count or attribution change never changes the row's size —
+    /// a name re-wrapping would move the bottom-anchored list.
     @ViewBuilder private var rowContent: some View {
         HStack(alignment: .center, spacing: 12) {
             SpeciesRowBasic(taxon: taxon)
             Spacer()
-            if count > 0 {
-                if let symbol = attribution?.symbolName {
-                    Image(systemName: symbol)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(
-                            attribution?.includesCurrentUser == true
-                                ? Strings.Sync.includesSynced.string
-                                : Strings.Sync.fromSyncedUsers.string
-                        )
-                }
-                CountBadge(count: count)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.green.opacity(0.9), lineWidth: isPulsing ? 2.5 : 0)
-                            .animation(pulseAnimation, value: isPulsing)
-                    )
-                    .accessibilityLabel(String(format: Strings.Accessibility.countLabel.string, taxon.commonName, count))
-            }
+            ObserverIcon(attribution: count > 0 ? attribution : nil)
+            CountBadge(count: count, highlighted: activeKind == .remote)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.green.opacity(0.9), lineWidth: isLocalPulse ? 2.5 : 0)
+                )
+                .animation(pulseAnimation, value: activeKind)
+                .opacity(count > 0 ? 1 : 0)
+                .accessibilityHidden(count == 0)
+                .accessibilityLabel(String(format: Strings.Accessibility.countLabel.string, taxon.commonName, count))
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.green.opacity(isPulsing ? 0.28 : 0))
-                .animation(pulseAnimation, value: isPulsing)
+                .fill(Color.green.opacity(isLocalPulse ? 0.28 : 0))
+                .animation(pulseAnimation, value: activeKind)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.green.opacity(0.9), lineWidth: isPulsing ? 2.5 : 0)
-                .animation(pulseAnimation, value: isPulsing)
+                .stroke(Color.green.opacity(0.9), lineWidth: isLocalPulse ? 2.5 : 0)
+                .animation(pulseAnimation, value: activeKind)
         )
     }
 }
